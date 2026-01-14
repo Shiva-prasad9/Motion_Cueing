@@ -1,2 +1,4 @@
 # Motion_Cueing
-Development of motion cueing algorithm
+Motion cueing algorithm
+
+Development of motion cueing algorithm, comparison of different cueing algorithm, test for F1 track.
