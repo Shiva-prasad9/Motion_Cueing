@@ -1,0 +1,78 @@
+{
+ "interlagos": {
+  "circuit": "interlagos",
+  "laps": {
+   "primary": [
+    4,
+    9
+   ],
+   "truth_geometry": [
+    1,
+    10
+   ]
+  },
+  "synthetic": {
+   "long_rms": 5.925156275454117,
+   "long_peak": 0.829249952143372,
+   "lat_rms": 10.692913090694404,
+   "lat_peak": 1.162840593269378,
+   "yaw_rms": 10.243368528586243,
+   "yaw_peak": 1.2028801344680435,
+   "dist_err": -0.05989136710694565,
+   "truth_lap_s": 74.59
+  },
+  "real": {
+   "dist_vs_track_pct": 0.13292664311455038,
+   "peak_lat_g": 5.942583169035056,
+   "peak_brake_g": 3.64122000144944,
+   "lap_consistency_corr": 0.94118841697206,
+   "raw_rate_hz": {
+    "car_data": 3.8821446636317654,
+    "location": 3.8061405734585128
+   },
+   "max_gap_s": 1.0399999999999991
+  },
+  "checks": {
+   "distance integrates to track length": [
+    1.0,
+    "+0.13%"
+   ],
+   "synthetic distance error": [
+    true,
+    "-0.06%"
+   ],
+   "lateral RMS": [
+    true,
+    "10.7%"
+   ],
+   "yaw RMS": [
+    true,
+    "10.2%"
+   ],
+   "longitudinal RMS": [
+    true,
+    "5.9%"
+   ],
+   "braking peak recovery": [
+    true,
+    "x0.83"
+   ],
+   "lateral peak ratio": [
+    true,
+    "x1.16"
+   ],
+   "lap consistency (2 drivers)": [
+    true,
+    "r=0.941"
+   ],
+   "peak lateral g plausible": [
+    true,
+    "5.9 g"
+   ],
+   "peak braking g plausible": [
+    true,
+    "3.6 g"
+   ]
+  }
+ }
+}

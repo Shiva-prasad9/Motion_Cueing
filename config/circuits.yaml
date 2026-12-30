@@ -1,0 +1,6 @@
+# 2025 Race sessions (OpenF1 session_key). primary/truth_geometry: optional [driver, lap] overrides;
+# otherwise the two fastest clean laps by different drivers are chosen automatically.
+interlagos: {session_key: 9869, primary: [4, 9], truth_geometry: [1, 10]}
+monza:      {session_key: 9912}
+monaco:     {session_key: 9979}
+spa:        {session_key: 9939}
