@@ -1,6 +1,6 @@
 # Data gate report: telemetry reconstruction
 
-Status: **Interlagos passes (10/10 checks). Monza, Monaco, Spa: pending** (configured, not yet run).
+Status: **Interlagos, Monza, Spa pass 10/10. Monaco fails 2/10 (lateral and yaw RMS).** Gate not yet closed: decision on Monaco pending.
 Date of first trial: 2025-12-30. Source: OpenF1, 2025 Sao Paulo race (session 9869).
 
 ## Question
@@ -28,6 +28,28 @@ Can body-frame vehicle motion be reconstructed from public F1 telemetry (speed ~
 
 Measured data rates on the chosen lap: car data 3.88 Hz, location 3.81 Hz, largest gap 1.04 s (two gaps above 0.5 s per channel).
 
+## All circuits (first run, thresholds unchanged)
+| Check (threshold) | Interlagos | Monza | Monaco | Spa |
+|---|---|---|---|---|
+| Distance vs track (<=1 %) | +0.13 | -0.40 | +0.39 | +0.05 |
+| Lateral RMS (<=15 %) | 10.7 | 8.7 | **17.7 FAIL** | 4.6 |
+| Yaw RMS (<=15 %) | 10.2 | 8.0 | **15.9 FAIL** | 6.3 |
+| Longitudinal RMS (<=10 %) | 5.9 | 5.3 | 7.3 | 5.7 |
+| Braking peak recovery (>=0.80) | 0.83 | 0.82 | 0.81 | 0.84 |
+| Lateral peak ratio (0.80-1.25) | 1.16 | 0.86 | 1.08 | 0.91 |
+| Two-driver consistency (>=0.85) | 0.941 | 0.883 | 0.918 | 0.986 |
+| Peak lateral g (<=6.5) | 5.9 | 5.5 | 6.0 | 6.3 |
+| Peak braking g (<=6.0) | 3.6 | 4.1 | 3.5 | 3.8 |
+
+Raw data rates are 3.6-3.9 Hz on all circuits; largest gaps 1.0-1.3 s.
+
+### Monaco failure: diagnosis
+- Not fixable by smoothing: with the truth built at 45 harmonics, reconstruction at 30/45/70/100 harmonics gives lateral error 20.9/17.7/22.7/38.2 %. 45 is also best on Interlagos (12.1/10.6/17.6/34.7 %).
+- Monaco has much tighter corners (truth max curvature 0.128 1/m, radius ~8 m, against 0.059 at Interlagos). Working hypothesis: at ~3.8 Hz and low speed the position samples cannot resolve hairpin geometry, so curvature is blurred. This is consistent with the data but not proven.
+- Truth tracks built with 90 harmonics gave 83-90 s laps (noise-induced curvature), so those variants are invalid and were discarded.
+- The peak-ratio check passes (1.08), so peaks are not systematically wrong; the error is in shape/timing of the curvature.
+- Options (decision pending): (a) keep thresholds, record Monaco as a documented failure of the method on very tight circuits; (b) per-circuit thresholds; (c) improve the method (e.g. fuse speed and position, or fit curvature with an arc-length-based model) and rerun.
+
 ## What the data supports
 - Sustained lateral and longitudinal force and yaw rate, below about 2 Hz, corner by corner.
 - Elevation and slope (matches published relief: 44 m measured against 40-43 m reported).
@@ -47,4 +69,4 @@ Measured data rates on the chosen lap: car data 3.88 Hz, location 3.81 Hz, large
 Set after the first Interlagos trial, from the observed error levels, so passing is **not independent evidence**. The other circuits are the real test of the thresholds; if they fail, we record whether the thresholds or the method must change.
 
 ## Next
-Run `python scripts/run_gate.py monza monaco spa` (laps are selected automatically: fastest clean laps of two different drivers). Review per-circuit failures before phase 1 cueing work. Cueing code must read only `MotionInput` files (`src/mcue/motion_input.py`).
+Decide the Monaco policy above. `python scripts/run_gate.py <circuit>` reruns any circuit (laps are selected automatically). Cueing code must read only `MotionInput` files (`src/mcue/motion_input.py`).

@@ -1,77 +1,229 @@
 {
- "interlagos": {
-  "circuit": "interlagos",
+ "monza": {
+  "circuit": "monza",
   "laps": {
    "primary": [
     4,
-    9
+    53
    ],
    "truth_geometry": [
     1,
-    10
+    52
    ]
   },
   "synthetic": {
-   "long_rms": 5.925156275454117,
-   "long_peak": 0.829249952143372,
-   "lat_rms": 10.692913090694404,
-   "lat_peak": 1.162840593269378,
-   "yaw_rms": 10.243368528586243,
-   "yaw_peak": 1.2028801344680435,
-   "dist_err": -0.05989136710694565,
-   "truth_lap_s": 74.59
+   "long_rms": 5.333073994526353,
+   "long_peak": 0.8236772938130222,
+   "lat_rms": 8.711333477814541,
+   "lat_peak": 0.8595524707192139,
+   "yaw_rms": 7.960903088347419,
+   "yaw_peak": 1.1764068701833614,
+   "dist_err": -0.04416625018255349,
+   "truth_lap_s": 85.38
   },
   "real": {
-   "dist_vs_track_pct": 0.13292664311455038,
-   "peak_lat_g": 5.942583169035056,
-   "peak_brake_g": 3.64122000144944,
-   "lap_consistency_corr": 0.94118841697206,
+   "dist_vs_track_pct": -0.39800529302765897,
+   "peak_lat_g": 5.536821061920502,
+   "peak_brake_g": 4.077419581042861,
+   "lap_consistency_corr": 0.882830820599968,
    "raw_rate_hz": {
-    "car_data": 3.8821446636317654,
-    "location": 3.8061405734585128
+    "car_data": 3.667241239689499,
+    "location": 3.8053066731241567
    },
-   "max_gap_s": 1.0399999999999991
+   "max_gap_s": 1.320999999999998
   },
   "checks": {
    "distance integrates to track length": [
     1.0,
-    "+0.13%"
+    "-0.40%"
    ],
    "synthetic distance error": [
     true,
-    "-0.06%"
+    "-0.04%"
    ],
    "lateral RMS": [
     true,
-    "10.7%"
+    "8.7%"
    ],
    "yaw RMS": [
     true,
-    "10.2%"
+    "8.0%"
    ],
    "longitudinal RMS": [
     true,
-    "5.9%"
+    "5.3%"
    ],
    "braking peak recovery": [
     true,
-    "x0.83"
+    "x0.82"
    ],
    "lateral peak ratio": [
     true,
-    "x1.16"
+    "x0.86"
    ],
    "lap consistency (2 drivers)": [
     true,
-    "r=0.941"
+    "r=0.883"
    ],
    "peak lateral g plausible": [
     true,
-    "5.9 g"
+    "5.5 g"
    ],
    "peak braking g plausible": [
     true,
-    "3.6 g"
+    "4.1 g"
+   ]
+  }
+ },
+ "monaco": {
+  "circuit": "monaco",
+  "laps": {
+   "primary": [
+    4,
+    78
+   ],
+   "truth_geometry": [
+    63,
+    74
+   ]
+  },
+  "synthetic": {
+   "long_rms": 7.272684485022308,
+   "long_peak": 0.8050097575074686,
+   "lat_rms": 17.67791865083482,
+   "lat_peak": 1.0835569850124853,
+   "yaw_rms": 15.949590993829162,
+   "yaw_peak": 1.239133701791182,
+   "dist_err": -0.02456231647522955,
+   "truth_lap_s": 75.96000000000001
+  },
+  "real": {
+   "dist_vs_track_pct": 0.393963598908198,
+   "peak_lat_g": 5.980226262916735,
+   "peak_brake_g": 3.549091059207503,
+   "lap_consistency_corr": 0.9184185833057751,
+   "raw_rate_hz": {
+    "car_data": 3.6039453717754175,
+    "location": 3.8177621064914633
+   },
+   "max_gap_s": 1.2000000000000028
+  },
+  "checks": {
+   "distance integrates to track length": [
+    1.0,
+    "+0.39%"
+   ],
+   "synthetic distance error": [
+    true,
+    "-0.02%"
+   ],
+   "lateral RMS": [
+    false,
+    "17.7%"
+   ],
+   "yaw RMS": [
+    false,
+    "15.9%"
+   ],
+   "longitudinal RMS": [
+    true,
+    "7.3%"
+   ],
+   "braking peak recovery": [
+    true,
+    "x0.81"
+   ],
+   "lateral peak ratio": [
+    true,
+    "x1.08"
+   ],
+   "lap consistency (2 drivers)": [
+    true,
+    "r=0.918"
+   ],
+   "peak lateral g plausible": [
+    true,
+    "6.0 g"
+   ],
+   "peak braking g plausible": [
+    true,
+    "3.5 g"
+   ]
+  }
+ },
+ "spa": {
+  "circuit": "spa",
+  "laps": {
+   "primary": [
+    12,
+    32
+   ],
+   "truth_geometry": [
+    27,
+    39
+   ]
+  },
+  "synthetic": {
+   "long_rms": 5.650650042694163,
+   "long_peak": 0.8447124667254787,
+   "lat_rms": 4.591186335184536,
+   "lat_peak": 0.9132451827850471,
+   "yaw_rms": 6.275909373240712,
+   "yaw_peak": 1.1499387025069465,
+   "dist_err": -0.03656609888498252,
+   "truth_lap_s": 109.09
+  },
+  "real": {
+   "dist_vs_track_pct": 0.05409114516814473,
+   "peak_lat_g": 6.328338434003862,
+   "peak_brake_g": 3.804648070249789,
+   "lap_consistency_corr": 0.9855395879962413,
+   "raw_rate_hz": {
+    "car_data": 3.6732520464616747,
+    "location": 3.727157590012665
+   },
+   "max_gap_s": 1.2000000000000002
+  },
+  "checks": {
+   "distance integrates to track length": [
+    1.0,
+    "+0.05%"
+   ],
+   "synthetic distance error": [
+    true,
+    "-0.04%"
+   ],
+   "lateral RMS": [
+    true,
+    "4.6%"
+   ],
+   "yaw RMS": [
+    true,
+    "6.3%"
+   ],
+   "longitudinal RMS": [
+    true,
+    "5.7%"
+   ],
+   "braking peak recovery": [
+    true,
+    "x0.84"
+   ],
+   "lateral peak ratio": [
+    true,
+    "x0.91"
+   ],
+   "lap consistency (2 drivers)": [
+    true,
+    "r=0.986"
+   ],
+   "peak lateral g plausible": [
+    true,
+    "6.3 g"
+   ],
+   "peak braking g plausible": [
+    true,
+    "3.8 g"
    ]
   }
  }
