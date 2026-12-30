@@ -1,0 +1,13 @@
+# Generic 6-DoF platform placeholder values (NOT a real product).
+# Override locally with config/platform.local.yaml (git-ignored).
+hexapod:
+  stroke_m:        {x: 0.25, y: 0.25, z: 0.20}
+  vel_mps:         {x: 1.0,  y: 1.0,  z: 1.0}
+  acc_mps2:        {x: 10.0, y: 10.0, z: 15.0}
+  angle_deg:       {roll: 15, pitch: 15, yaw: 15}
+  ang_vel_dps:     {roll: 60, pitch: 60, yaw: 60}
+  ang_acc_dps2:    {roll: 1000, pitch: 1000, yaw: 1000}
+  bandwidth_hz: 20
+derate_combined: 0.75
+payload_kg: 300
+cog_height_m: 0.4
