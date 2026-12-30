@@ -1,6 +1,6 @@
 # Phase 1 design proposal: platform model, classical washout, vestibular metric, KPIs
 
-Status: **proposal, no code written.** Decisions needing your answer are in the last section.
+Status: **decisions confirmed 2025-12-30; no code written yet.** See section 11.
 
 ## 1. Scope
 Phase 1 answers one question: *given limited platform travel, how well does a classical washout algorithm reproduce the motion demand of real F1 laps, as judged by a human-perception model?* It establishes the benchmark harness that adaptive washout and LQR (next) plug into.
@@ -47,26 +47,29 @@ Limit: a linear model of a seated driver; no visual or vibration cues. Used for 
 | Compute time per step | measured on the same code path |
 Each result stores the input file `version` and `source`, so benchmarks stay reproducible after data changes.
 
-## 7. Implementation language
-You asked for the control core in C++. Proposed path: **Python reference implementation first** (fast iteration, plots, tuning), then **C++ core library** whose outputs must match the Python reference on golden test files (tolerance 1e-6). Python stays for data, perception and KPIs; the C++ library is what ROS 2 wraps in phase 2. This doubles the washout code once, but gives a verified port and an honest benchmark of compute time.
+## 7. Implementation language (revised: C++ core, no port)
+One implementation only: the washout, platform limits and filters are written **once in C++** (Eigen, CMake) as a library `mcue_core`, exposed to Python with **pybind11**. Python keeps data, vestibular model, KPIs, tuning loops and plots, and calls the C++ washout directly. Phase 2 wraps the same library in a ROS 2 node. Nothing is written twice.
+- Correctness: C++ unit tests (Catch2) with known answers; a Python test uses scipy filters as an independent oracle (a check, not a second implementation).
+- Cost: slower first iteration and a build step, accepted to avoid rework.
+- Compute time per step is measured on the real code path.
 
 ## 8. Tests
 Unit tests with known answers: steady corner gives pure tilt after the transient; step input to the high-pass returns to zero; saturation never exceeded; MotionInput roundtrip; vestibular model step responses match their analytic transfer functions.
 
 ## 9. Plan (about 5 weeks at your pace, weeks 3-8 of the project)
 1. Platform limits + cueing interface + KPI skeleton (week 3).
-2. Classical washout in Python + unit tests (week 4).
+2. Classical washout in C++ with pybind11 and unit tests (week 4).
 3. Vestibular model with sourced parameters (week 5).
 4. Tuning on Interlagos, test on Monza and Spa; first benchmark report (week 6).
-5. C++ port with golden-file tests (weeks 7-8). Then publish the phase 1 write-up.
+5. Weeks 7-8: remaining KPIs, robustness runs (data-error sensitivity), phase 1 write-up and publish. (C++ is built from the start, so there is no separate port step.)
 
 ## 10. Risks
 - Input bandwidth is under 2 Hz, so high-frequency washout channels have little to do; the benchmark mainly stresses the low-frequency split and tilt coordination.
 - Braking peaks are underestimated (x0.8), so saturation looks milder than reality; state this beside every saturation number.
 - Vestibular parameters differ between papers; report sensitivity to them, not one number.
 
-## 11. Decisions for you
-1. Level A platform model only for phase 1 (recommended), or also Level B leg kinematics?
-2. Python reference then C++ port (recommended), or write C++ directly?
-3. Train on Interlagos, test on Monza and Spa (recommended), or another split?
-4. Tilt-rate limit default: a few deg/s is the usual range. I will confirm the figure from a source before setting it.
+## 11. Decisions (confirmed)
+1. **Platform model: Level A, limits only**, using the platform limits you provided. The real values load only from the git-ignored local file; the repo carries the generic config. Hexapod only in phase 1; derate 0.75 for combined motion.
+2. **C++ core with pybind11**, no Python-then-port step (avoids rework).
+3. **Train on Interlagos, test on Monza and Spa.** Monaco excluded (documented gate exception).
+4. **Tilt-rate limit:** a few deg/s typical; the exact default is set only after confirming the figure from a source.
