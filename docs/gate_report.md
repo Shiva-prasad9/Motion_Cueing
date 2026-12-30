@@ -1,6 +1,6 @@
 # Data gate report: telemetry reconstruction
 
-Status: **Interlagos, Monza, Spa pass 10/10. Monaco fails 2/10 (lateral and yaw RMS).** Gate not yet closed: decision on Monaco pending.
+Status: **GATE CLOSED (2025-12-30), PASS with a documented exception.** Interlagos, Monza, Spa pass 10/10. Monaco fails 2/10 (lateral and yaw RMS); kept as a known limit and a later improvement study. Thresholds unchanged.
 Date of first trial: 2025-12-30. Source: OpenF1, 2025 Sao Paulo race (session 9869).
 
 ## Question
@@ -48,7 +48,8 @@ Raw data rates are 3.6-3.9 Hz on all circuits; largest gaps 1.0-1.3 s.
 - Monaco has much tighter corners (truth max curvature 0.128 1/m, radius ~8 m, against 0.059 at Interlagos). Working hypothesis: at ~3.8 Hz and low speed the position samples cannot resolve hairpin geometry, so curvature is blurred. This is consistent with the data but not proven.
 - Truth tracks built with 90 harmonics gave 83-90 s laps (noise-induced curvature), so those variants are invalid and were discarded.
 - The peak-ratio check passes (1.08), so peaks are not systematically wrong; the error is in shape/timing of the curvature.
-- Options (decision pending): (a) keep thresholds, record Monaco as a documented failure of the method on very tight circuits; (b) per-circuit thresholds; (c) improve the method (e.g. fuse speed and position, or fit curvature with an arc-length-based model) and rerun.
+- **Decision: keep thresholds; Monaco stays a documented failure of the method on very tight circuits.** Phase 1 benchmarks use Interlagos, Monza and Spa. Rejected for now: per-circuit thresholds (weakens what a pass means).
+- **Later study:** improve the method on Monaco (e.g. fuse speed and position, or fit curvature with an arc-length-based model) and rerun the same gate with unchanged thresholds. Test the tight-corner hypothesis directly, e.g. by synthetic laps with increasing minimum corner radius.
 
 ## What the data supports
 - Sustained lateral and longitudinal force and yaw rate, below about 2 Hz, corner by corner.
@@ -69,4 +70,4 @@ Raw data rates are 3.6-3.9 Hz on all circuits; largest gaps 1.0-1.3 s.
 Set after the first Interlagos trial, from the observed error levels, so passing is **not independent evidence**. The other circuits are the real test of the thresholds; if they fail, we record whether the thresholds or the method must change.
 
 ## Next
-Decide the Monaco policy above. `python scripts/run_gate.py <circuit>` reruns any circuit (laps are selected automatically). Cueing code must read only `MotionInput` files (`src/mcue/motion_input.py`).
+Phase 1: platform model, classical washout, vestibular model, KPI framework, first benchmark on Interlagos, Monza, Spa (inputs: `MotionInput` files via `scripts/make_motion_input.py`). `python scripts/run_gate.py <circuit>` reruns any circuit. Cueing code must read only `MotionInput` files (`src/mcue/motion_input.py`).
