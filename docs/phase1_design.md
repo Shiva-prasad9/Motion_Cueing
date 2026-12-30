@@ -50,11 +50,11 @@ Platform model stays Level A (per-axis limits) for both platforms; saturation is
 - The tripod's low acceleration limit and the combined stroke (tripod + hexapod) need a combined-saturation KPI.
 - Scope grows: about 1-2 extra weeks, so phase 1 ends around week 9-10 instead of 8.
 
-**Open points for the reference design (please confirm or correct)**
-a. Are the three bands **complementary** (high + band + low = input), or independent filters?
-b. Heave (z): hexapod only, high-pass path? Tripod has no z.
-c. Filter orders, crossover frequencies, washout orders: from your design, or shall I choose and tune? If they come from company work, they go in the git-ignored local config, never in the repo.
-d. Do the `R` transforms mainly handle tripod yaw rotating the hexapod frame?
+**Confirmed by the project owner (2025-12-30)**
+a. Bands are **independent filters** (high-pass, band-pass, low-pass), not complementary. Consequence: high + band + low does not equal the input exactly near the crossovers (gain dip or bump). I will add a diagnostic (band-sum frequency response) and a **config switch to a complementary split**, so the effect is measured, not assumed.
+b. Heave (z) is hexapod-only, high-pass path. The tripod has X, Y and yaw.
+c. **Washout order 2 by default**, higher orders (3, 4) selectable in config and tested; higher order risks instability, so every filter is stability-checked (pole check) at construction and covered by unit tests. Crossover frequencies and orders live in config and are tuned on the training circuit (Interlagos).
+d. The `R` transforms mainly handle tripod yaw rotating the hexapod frame, and may also be applied to the hexapod tilt for better tilt rendering (to be evaluated as an option, off by default).
 
 ## 5. Vestibular model (evaluation metric)
 Standard linear models: **otolith** (specific force sensor) and **semicircular canals** (angular velocity sensor, with high-pass behaviour). The platform's felt specific force is translational acceleration plus the gravity component from tilt. Both the real demand and the platform motion are passed through the same model; the difference is the sensation error. Parameter values come from the literature (Telban-Cardullo / Young-Meiry style); **I will cite and verify each value against its source before use**, not from memory.

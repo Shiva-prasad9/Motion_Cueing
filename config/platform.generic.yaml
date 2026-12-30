@@ -11,3 +11,11 @@ hexapod:
 derate_combined: 0.75
 payload_kg: 300
 cog_height_m: 0.4
+tripod:                       # generic placeholder values (NOT a real product)
+  stroke_m:        {x: 1.0, y: 1.0}
+  vel_mps:         {x: 1.0, y: 1.0}
+  acc_mps2:        {x: 4.0, y: 4.0}
+  yaw_deg:         15
+  yaw_vel_dps:     60
+  yaw_acc_dps2:    300
+  bandwidth_hz: 3
