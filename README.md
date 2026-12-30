@@ -14,7 +14,17 @@ A racing car produces several g of acceleration. A motion platform has centimetr
 6. **Real-time visualisation:** C++ / ROS 2 nodes (soft real-time, timing reported).
 
 ## Status
-Phase 0: data-feasibility gate (reconstruction accuracy). Nothing else is claimed until this passes.
+- **Phase 0, data gate: closed (pass with one documented exception).** Reconstruction from OpenF1 telemetry is validated against a synthetic ground-truth lap on four circuits: Interlagos, Monza and Spa pass all checks; Monaco (very tight corners) fails lateral and yaw error and is kept as a known limit and a later improvement study. See [`docs/gate_report.md`](docs/gate_report.md).
+- **Phase 1, design proposal:** [`docs/phase1_design.md`](docs/phase1_design.md) (platform model, classical washout, vestibular metric, KPIs). No cueing code yet.
+
+## What the data can and cannot support
+Reconstructed motion has no content above ~2 Hz (no kerbs, vibration, engine shocks), underestimates braking peaks (~x0.8) and has no banking. It supports **comparing cueing algorithms with each other** on realistic F1 demand. It does **not** support claims about what a driver actually feels.
+
+## Reproduce the gate
+```
+python scripts/run_gate.py interlagos monza monaco spa
+```
+Cueing code reads only `MotionInput` files (`src/mcue/motion_input.py`), never the telemetry code.
 
 ## Layout
 `src/mcue/` Python package · `config/` platform and gate settings · `data/tracks/` track centrelines · `tests/` · `docs/`
