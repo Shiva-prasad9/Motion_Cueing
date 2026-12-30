@@ -5,7 +5,7 @@ Status: **decisions confirmed 2025-12-30; no code written yet.** See section 11.
 ## 1. Scope
 Phase 1 answers one question: *given limited platform travel, how well does a classical washout algorithm reproduce the motion demand of real F1 laps, as judged by a human-perception model?* It establishes the benchmark harness that adaptive washout and LQR (next) plug into.
 
-In scope: hexapod only; classical washout; vestibular model; KPIs; benchmark on Interlagos, Monza, Spa (train on one, test on the other two). Out of scope: tripod, adaptive washout, LQR, MPC, ROS 2, hardware, kerb/vibration cues (not in the data).
+In scope: **9-DoF platform (3-DoF low-frequency tripod carrying a 6-DoF high-frequency hexapod)**; classical washout with a frequency divider (section 4b); vestibular model; KPIs; benchmark on Interlagos, Monza, Spa (train on one, test on the other two). Out of scope: adaptive washout, LQR, MPC, ROS 2, hardware, kerb/vibration cues (not in the data).
 
 Input is only `MotionInput` files (100 Hz, body-frame specific force `f_x f_y f_z`, rates `p q r`). Valid claims: algorithm A vs B on the same demand. Not valid: what a driver feels.
 
@@ -30,6 +30,31 @@ Per channel:
 4. **Rotational channel:** high-pass filter on `p q r` integrated to angles.
 5. **Saturation:** hard clip to Level A limits; every clipping event is logged.
 Everything in config (cut-off frequencies, damping, gains, tilt rate limit). Tuned on the training circuit by a small grid or Nelder-Mead search minimising the sensation-error KPI, then frozen for the test circuits (avoids overfitting to one lap).
+
+## 4b. 9-DoF architecture (reference design supplied by the project owner)
+Frames: V vehicle, I inertial, T tripod, H hexapod (hexapod sits on the tripod).
+Signal flow as I read the diagram (**to be confirmed**):
+1. **Input scaling** `S_trans` on vehicle translational acceleration `V a_V`, `S_rot` on vehicle rotational velocity.
+2. **Frequency divider on translation** into three bands:
+   - **High-pass** -> transformed to the hexapod frame (`T R_H`) -> washout -> hexapod translational acceleration `T r_TH''`.
+   - **Band-pass** -> transformed to the inertial/tripod frame (`I R_T * T R_H`) -> washout -> tripod acceleration `I r_IT''`.
+   - **Low-pass** -> **tilt coordination** -> hexapod roll/pitch tilt `(phi, theta)_TH,tilt` (tilt rate below perception threshold).
+3. **Rotation:** `S_rot` -> washout (high-pass) -> integration -> hexapod roll/pitch angles, **added** to the tilt-coordination angles. Yaw rate goes through its own **frequency divider** and integration: low part -> tripod yaw `psi_IT`, high part -> hexapod yaw `psi_TH`.
+4. **Washout** blocks are higher-order high-pass filters that bring each platform back to its centre.
+5. Tripod has no tilt and no heave (X, Y, yaw only), so heave and tilt are hexapod-only.
+Platform model stays Level A (per-axis limits) for both platforms; saturation is reported per platform and per axis.
+
+**Consequences, stated plainly**
+- Hexapod-only classical washout is a special case (tripod path off), so it becomes the **baseline** for an ablation: 9-DoF versus hexapod-only. This is a result worth showing.
+- Input bandwidth is under ~2 Hz, so the hexapod's high-pass branch has little content on this data. The split between tripod and hexapod will be exercised mainly at low crossover frequencies; I will report this rather than claim high-frequency benefits.
+- The tripod's low acceleration limit and the combined stroke (tripod + hexapod) need a combined-saturation KPI.
+- Scope grows: about 1-2 extra weeks, so phase 1 ends around week 9-10 instead of 8.
+
+**Open points for the reference design (please confirm or correct)**
+a. Are the three bands **complementary** (high + band + low = input), or independent filters?
+b. Heave (z): hexapod only, high-pass path? Tripod has no z.
+c. Filter orders, crossover frequencies, washout orders: from your design, or shall I choose and tune? If they come from company work, they go in the git-ignored local config, never in the repo.
+d. Do the `R` transforms mainly handle tripod yaw rotating the hexapod frame?
 
 ## 5. Vestibular model (evaluation metric)
 Standard linear models: **otolith** (specific force sensor) and **semicircular canals** (angular velocity sensor, with high-pass behaviour). The platform's felt specific force is translational acceleration plus the gravity component from tilt. Both the real demand and the platform motion are passed through the same model; the difference is the sensation error. Parameter values come from the literature (Telban-Cardullo / Young-Meiry style); **I will cite and verify each value against its source before use**, not from memory.
@@ -69,7 +94,7 @@ Unit tests with known answers: steady corner gives pure tilt after the transient
 - Vestibular parameters differ between papers; report sensitivity to them, not one number.
 
 ## 11. Decisions (confirmed)
-1. **Platform model: Level A, limits only**, using the platform limits you provided. The real values load only from the git-ignored local file; the repo carries the generic config. Hexapod only in phase 1; derate 0.75 for combined motion.
+1. **Platform model: Level A, limits only**, using the platform limits you provided. The real values load only from the git-ignored local file; the repo carries the generic config. **9-DoF (tripod + hexapod) in phase 1, per section 4b** (changed from hexapod-only on 2025-12-30); derate 0.75 for combined motion. The generic config must gain tripod placeholders.
 2. **C++ core with pybind11**, no Python-then-port step (avoids rework).
 3. **Train on Interlagos, test on Monza and Spa.** Monaco excluded (documented gate exception).
 4. **Tilt-rate limit:** a few deg/s typical; the exact default is set only after confirming the figure from a source.
