@@ -56,6 +56,15 @@ b. Heave (z) is hexapod-only, high-pass path. The tripod has X, Y and yaw.
 c. **Washout order 2 by default**, higher orders (3, 4) selectable in config and tested; higher order risks instability, so every filter is stability-checked (pole check) at construction and covered by unit tests. Crossover frequencies and orders live in config and are tuned on the training circuit (Interlagos).
 d. The `R` transforms mainly handle tripod yaw rotating the hexapod frame, and may also be applied to the hexapod tilt for better tilt rendering (to be evaluated as an option, off by default).
 
+**Finding (week 3, `scripts/band_sum_diagnostic.py`): independent frequency-divider filters and cancellation.** Summing the complex responses of low, band and high paths (all unit gain to the driver):
+| Divider order | Worst gain of the sum, crossovers 0.1/2 Hz | 0.2/1 Hz | 0.05/0.5 Hz |
+|---|---|---|---|
+| 1 | +0.4 dB | +1.3 dB | +0.8 dB |
+| 2 | **-26.4 dB** | **-15.8 dB** | **-20.9 dB** |
+| 3 | -0.5 dB | -2.4 dB | -1.0 dB |
+| 4 | +3.0 dB | +2.7 dB | +2.9 dB |
+Even-order independent Butterworth bands are in anti-phase at the crossover, so a second-order divider would create a near-complete "hole" in the felt motion there. The washout (return-to-centre high-pass) stays second order as you prefer; this applies only to the **frequency divider**. Options to test as an A/B KPI (not decide by assumption): (i) odd-order divider (1st or 3rd), (ii) the complementary-split switch, (iii) keep your reference design if its filters differ from my Butterworth assumption. Default until tested: **3rd-order divider, 2nd-order washout**.
+
 ## 5. Vestibular model (evaluation metric)
 Standard linear models: **otolith** (specific force sensor) and **semicircular canals** (angular velocity sensor, with high-pass behaviour). The platform's felt specific force is translational acceleration plus the gravity component from tilt. Both the real demand and the platform motion are passed through the same model; the difference is the sensation error. Parameter values come from the literature (Telban-Cardullo / Young-Meiry style); **I will cite and verify each value against its source before use**, not from memory.
 Limit: a linear model of a seated driver; no visual or vibration cues. Used for *relative* comparison.
@@ -82,7 +91,7 @@ One implementation only: the washout, platform limits and filters are written **
 Unit tests with known answers: steady corner gives pure tilt after the transient; step input to the high-pass returns to zero; saturation never exceeded; MotionInput roundtrip; vestibular model step responses match their analytic transfer functions.
 
 ## 9. Plan (about 5 weeks at your pace, weeks 3-8 of the project)
-1. Platform limits + cueing interface + KPI skeleton (week 3).
+1. C++ core skeleton: filters, platform limits, cueing interface, tests (week 3, **done**); KPI skeleton next.
 2. Classical washout in C++ with pybind11 and unit tests (week 4).
 3. Vestibular model with sourced parameters (week 5).
 4. Tuning on Interlagos, test on Monza and Spa; first benchmark report (week 6).

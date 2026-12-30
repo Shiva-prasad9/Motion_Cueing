@@ -17,3 +17,5 @@ install/
 log/
 data/motion/*
 !data/motion/.gitkeep
+build_cpp/
+*.so
