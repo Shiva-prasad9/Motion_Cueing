@@ -6,6 +6,7 @@ from pathlib import Path
 from mcue.track.centreline import Centreline
 from mcue.synthetic.lap import simulate, degrade, G
 from mcue.reconstruct.kinematics import fetch_car_data, reconstruct
+from mcue.track.centreline import build_centreline
 
 root = Path(__file__).resolve().parents[1]
 truth_cl = Centreline.load(root / "data/tracks/interlagos_truth.npz")
@@ -14,10 +15,11 @@ real = fetch_car_data(9869, 4, 9)
 
 def rms(a, b): return float(np.sqrt(np.mean((a - b) ** 2)))
 
-def evaluate(kind="flat", lam=0.5, pos_sigma=1.0, seed=0):
+def evaluate(kind="flat", lam=0.5, pos_sigma=1.0, seed=0, own_track=False):
     tr = simulate(truth_cl, bank_kind=kind)
     meas = degrade(tr, truth_cl, real, pos_sigma_m=pos_sigma, seed=seed)
-    r = reconstruct(meas, recon_cl, lam=lam)
+    cl = build_centreline(meas["tl"], meas["x"], meas["y"], meas["z"], meas["T"]) if own_track else recon_cl
+    r = reconstruct(meas, cl, lam=lam)
     ti = lambda arr: np.interp(r.t, tr.t, arr)
     out = {}
     for name, rec, tru in (("a_long", r.a_long, ti(tr.a_long)), ("a_lat", r.a_lat, ti(tr.a_lat)),

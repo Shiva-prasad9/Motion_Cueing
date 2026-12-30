@@ -8,6 +8,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 
 import numpy as np
+from scipy.ndimage import gaussian_filter1d
 
 from ..track.centreline import Centreline
 
@@ -24,6 +25,7 @@ class VehicleParams:
     max_drive_g: float = 1.6
     max_brake_g: float = 4.8
     v_max: float = 100.0
+    ramp_sigma_s: float = 0.08   # brake/throttle onset smoothing (10-90% rise ~0.2 s), ASSUMED
 
 
 @dataclass
@@ -74,18 +76,26 @@ def simulate(cl: Centreline, p: VehicleParams = VehicleParams(), bank_kind: str 
             v[i] = min(v[i], np.sqrt(v[i + 1] ** 2 + 2 * a * ds[i]))
         v[-1] = min(v[-1], v[0])
     vm = 0.5 * (v[:-1] + v[1:])
-    t = np.concatenate([[0], np.cumsum(ds / vm)])
-    a_long = np.gradient(0.5 * v * v, s)                         # v dv/ds
-    a_lat = v * v * cl.curvature
-    pitch = np.arctan(cl.slope)
-    sg = np.sign(cl.curvature)
+    t_s = np.concatenate([[0], np.cumsum(ds / vm)])
+    # time domain at 100 Hz; smooth speed so brake/throttle onsets have a finite ramp
+    dt = 0.01
+    t = np.arange(0.0, t_s[-1], dt)
+    vt = gaussian_filter1d(np.interp(t, t_s, v), p.ramp_sigma_s / dt, mode="wrap")
+    st = np.concatenate([[0], np.cumsum(0.5 * (vt[1:] + vt[:-1]) * dt)])
+    st = st * (cl.length / (st[-1] + vt[-1] * dt))
+    a_long = np.gradient(vt, dt)
+    kap = np.interp(st, cl.s, cl.curvature)
+    slope = np.interp(st, cl.s, cl.slope)
+    bnk = np.interp(st, cl.s, bank)
+    pitch = np.arctan(slope)
+    a_lat = vt * vt * kap
     f_x = a_long + G * np.sin(pitch)
-    f_y = a_lat * np.cos(bank) - sg * G * np.sin(bank)
-    return TruthLap(s=s, t=t, v=v, a_long=a_long, a_lat=a_lat, yaw_rate=v * cl.curvature,
-                    pitch=pitch, bank=bank, f_x=f_x, f_y=f_y, T=float(t[-1]))
+    f_y = a_lat * np.cos(bnk) - np.sign(kap) * G * np.sin(bnk)
+    return TruthLap(s=st, t=t, v=vt, a_long=a_long, a_lat=a_lat, yaw_rate=vt * kap,
+                    pitch=pitch, bank=bnk, f_x=f_x, f_y=f_y, T=float(len(t) * dt))
 
 
-def degrade(truth: TruthLap, cl: Centreline, real: dict, pos_sigma_m: float = 1.0,
+def degrade(truth: TruthLap, cl: Centreline, real: dict, pos_sigma_m: float = 1.0, z_sigma_m: float = 1.0,
             speed_sigma_ms: float = 0.0, seed: int = 0) -> dict:
     """OpenF1-like measurements of the truth lap: real time-stamp pattern (gaps included, scaled to the
     synthetic lap time), speed rounded to whole km/h, Gaussian position noise (ASSUMED sigma)."""
@@ -99,5 +109,6 @@ def degrade(truth: TruthLap, cl: Centreline, real: dict, pos_sigma_m: float = 1.
     sl = np.interp(tl, truth.t, truth.s)
     x = np.interp(sl, cl.s, cl.x) + rng.normal(0, pos_sigma_m, len(tl))
     y = np.interp(sl, cl.s, cl.y) + rng.normal(0, pos_sigma_m, len(tl))
-    return dict(T=truth.T, tc=tc, tl=tl, speed=speed, x=x, y=y,
+    z = np.interp(sl, cl.s, cl.z) + rng.normal(0, z_sigma_m, len(tl))
+    return dict(T=truth.T, tc=tc, tl=tl, speed=speed, x=x, y=y, z=z,
                 throttle=np.zeros_like(tc), brake=np.zeros_like(tc))
