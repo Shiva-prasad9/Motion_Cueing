@@ -1,0 +1,161 @@
+#include "mcue/washout.hpp"
+
+#include <algorithm>
+#include <cmath>
+
+namespace mcue {
+namespace {
+double clampd(double v, double lo, double hi) { return std::min(std::max(v, lo), hi); }
+}  // namespace
+
+std::array<double, 2> ClassicalWashout::rotate_z(double x, double y, double psi) {
+  const double c = std::cos(psi), s = std::sin(psi);
+  return {c * x - s * y, s * x + c * y};
+}
+
+bool ClassicalWashout::Axis::step(double a, const AxisLimit& lim, double dt) {
+  bool limited = false;
+  if (std::abs(a) > lim.acc) { a = clampd(a, -lim.acc, lim.acc); limited = true; }
+  v += a * dt;
+  if (std::abs(v) > lim.vel) { v = clampd(v, -lim.vel, lim.vel); limited = true; }
+  x += v * dt;
+  if (std::abs(x) > lim.stroke) {
+    x = clampd(x, -lim.stroke, lim.stroke);
+    v = 0.0;                                   // anti-windup: stop pushing into the end stop
+    limited = true;
+  }
+  return limited;
+}
+
+bool ClassicalWashout::AngleAxis::step(double rate, const AxisLimit& lim, double dt) {
+  bool limited = false;
+  if (std::abs(rate) > lim.vel) { rate = clampd(rate, -lim.vel, lim.vel); limited = true; }
+  x += rate * dt;
+  if (std::abs(x) > lim.stroke) { x = clampd(x, -lim.stroke, lim.stroke); limited = true; }
+  return limited;
+}
+
+double ClassicalWashout::rate_limit(double prev, double target, double max_rate, double dt, bool* limited) {
+  const double d = target - prev, m = max_rate * dt;
+  if (std::abs(d) > m) { *limited = true; return prev + (d > 0 ? m : -m); }
+  return target;
+}
+
+ClassicalWashout::ClassicalWashout(const WashoutConfig& c, const PlatformLimits& limits) : cfg_(c), lim_(limits) {
+  if (c.f_low_hz <= 0 || c.f_high_hz <= c.f_low_hz) throw std::invalid_argument("need 0 < f_low < f_high");
+  if (c.tilt_rate_max <= 0) throw std::invalid_argument("tilt rate limit must be positive");
+  const double fs = c.fs_hz;
+  const int n = c.divider_order, w = c.washout_order;
+  const double f_hp = c.tripod_enabled ? c.f_high_hz : c.f_low_hz;   // hexapod-only: hexapod takes all above f_low
+  for (int i = 0; i < 2; ++i) {
+    lp_[i] = Butterworth(FilterType::LowPass, n, c.f_low_hz, fs);
+    hp_[i] = Butterworth(FilterType::HighPass, n, f_hp, fs);
+    bp_hp_[i] = Butterworth(FilterType::HighPass, n, c.f_low_hz, fs);
+    bp_lp_[i] = Butterworth(FilterType::LowPass, n, c.f_high_hz, fs);
+    wo_t_[i] = Butterworth(FilterType::HighPass, w, c.wo_tripod_hz, fs);
+  }
+  heave_hp_ = Butterworth(FilterType::HighPass, n, c.f_heave_hz, fs);
+  for (int i = 0; i < 3; ++i) {
+    wo_h_[i] = Butterworth(FilterType::HighPass, w, c.wo_hexapod_hz, fs);
+    wo_rot_[i] = Butterworth(FilterType::HighPass, w, c.wo_rot_hz, fs);
+  }
+  yaw_lp_ = Butterworth(FilterType::LowPass, n, c.f_yaw_hz, fs);
+  yaw_hp_ = Butterworth(FilterType::HighPass, n, c.f_yaw_hz, fs);
+}
+
+void ClassicalWashout::reset() {
+  for (int i = 0; i < 2; ++i) { lp_[i].reset(); hp_[i].reset(); bp_hp_[i].reset(); bp_lp_[i].reset(); wo_t_[i].reset(); tri_[i] = {}; }
+  heave_hp_.reset();
+  for (int i = 0; i < 3; ++i) { wo_h_[i].reset(); wo_rot_[i].reset(); hex_[i] = {}; hex_rot_[i] = {}; }
+  yaw_lp_.reset(); yaw_hp_.reset();
+  tri_yaw_ = {};
+  tilt_roll_ = tilt_pitch_ = out_roll_ = out_pitch_ = 0.0;
+  info_ = {};
+}
+
+CueCommand ClassicalWashout::step(const CueInput& in, double dt) {
+  info_.saturated.fill(false);
+  auto& sat = info_.saturated;
+  // --- scaling (heave demand = specific force minus gravity)
+  const double fx = cfg_.k_f[0] * in.f[0], fy = cfg_.k_f[1] * in.f[1], az = cfg_.k_f[2] * (in.f[2] - kGravity);
+  const double fxy[2] = {fx, fy};
+
+  // --- frequency divider on surge/sway
+  double low[2], band[2], high[2];
+  for (int i = 0; i < 2; ++i) {
+    low[i] = lp_[i].process(fxy[i]);
+    high[i] = hp_[i].process(fxy[i]);
+    const double b = bp_lp_[i].process(bp_hp_[i].process(fxy[i]));
+    band[i] = cfg_.tripod_enabled ? (cfg_.complementary ? fxy[i] - low[i] - high[i] : b) : 0.0;
+  }
+
+  // --- yaw angles from the previous step (frames for the transformations)
+  const double psi_it = tri_yaw_.x, psi_th = hex_rot_[2].x;
+
+  // --- tripod translation: band path, rotated into the inertial frame (I R_T * T R_H)
+  CueCommand out{};
+  {
+    const auto a = rotate_z(band[0], band[1], psi_it + psi_th);
+    for (int i = 0; i < 2; ++i) {
+      const double aw = wo_t_[i].process(a[i]);
+      sat[i] = tri_[i].step(aw, lim_.tripod[i], dt);
+      out.tripod[i] = tri_[i].x;
+    }
+  }
+  // --- hexapod translation: high path rotated into the tripod frame (T R_H); heave hexapod only
+  {
+    const auto a = rotate_z(high[0], high[1], psi_th);
+    const double acc[3] = {a[0], a[1], heave_hp_.process(az)};
+    for (int i = 0; i < 3; ++i) {
+      const double aw = wo_h_[i].process(acc[i]);
+      sat[3 + i] = hex_[i].step(aw, lim_.hexapod[i], dt);
+      out.hexapod[i] = hex_[i].x;
+    }
+  }
+  // --- tilt coordination: sustained surge/sway as gravity. f_x = a_x - g sin(pitch) => pitch = -f_x/g; f_y = a_y + g sin(roll) => roll = f_y/g
+  {
+    bool rate_r = false, rate_p = false;
+    const double roll_raw = low[1] / kGravity, pitch_raw = -low[0] / kGravity;
+    const double roll_t = clampd(roll_raw, -lim_.hexapod[3].stroke, lim_.hexapod[3].stroke);
+    const double pitch_t = clampd(pitch_raw, -lim_.hexapod[4].stroke, lim_.hexapod[4].stroke);
+    sat[6] = roll_t != roll_raw;     // tilt demand beyond the angle limit is saturation
+    sat[7] = pitch_t != pitch_raw;
+    tilt_roll_ = rate_limit(tilt_roll_, roll_t, cfg_.tilt_rate_max, dt, &rate_r);
+    tilt_pitch_ = rate_limit(tilt_pitch_, pitch_t, cfg_.tilt_rate_max, dt, &rate_p);
+    info_.tilt_rate_limited = {rate_r, rate_p};
+  }
+  // --- rotation: scaled rates -> washout -> integrate
+  const double w[3] = {cfg_.k_w[0] * in.w[0], cfg_.k_w[1] * in.w[1], cfg_.k_w[2] * in.w[2]};
+  double wr[3];
+  for (int i = 0; i < 3; ++i) wr[i] = wo_rot_[i].process(w[i]);
+  // roll, pitch: rotational part added to tilt, total limited in angle and rate
+  {
+    const double ang_lim_r = lim_.hexapod[3].stroke, ang_lim_p = lim_.hexapod[4].stroke;
+    for (int i = 0; i < 2; ++i) {
+      const AxisLimit big{1e9, lim_.hexapod[3 + i].vel, lim_.hexapod[3 + i].acc};   // angle limit applied to the total below
+      hex_rot_[i].step(wr[i], big, dt);
+    }
+    double roll = tilt_roll_ + hex_rot_[0].x, pitch = tilt_pitch_ + hex_rot_[1].x;
+    if (std::abs(roll) > ang_lim_r) { roll = clampd(roll, -ang_lim_r, ang_lim_r); sat[6] = true; }
+    if (std::abs(pitch) > ang_lim_p) { pitch = clampd(pitch, -ang_lim_p, ang_lim_p); sat[7] = true; }
+    // rate limit on the total command (platform angular velocity limit)
+    bool lr = false, lp = false;
+    out_roll_ = rate_limit(out_roll_, roll, lim_.hexapod[3].vel, dt, &lr);
+    out_pitch_ = rate_limit(out_pitch_, pitch, lim_.hexapod[4].vel, dt, &lp);
+    sat[6] = sat[6] || lr; sat[7] = sat[7] || lp;
+    out.hexapod[3] = out_roll_; out.hexapod[4] = out_pitch_;
+    info_.tilt_roll = tilt_roll_; info_.tilt_pitch = tilt_pitch_;
+  }
+  // yaw: washout -> divider -> integrate (tripod low, hexapod high); hexapod-only takes all
+  {
+    const double lo = cfg_.tripod_enabled ? yaw_lp_.process(wr[2]) : 0.0;
+    const double hi = cfg_.tripod_enabled ? yaw_hp_.process(wr[2]) : wr[2];
+    sat[2] = tri_yaw_.step(lo, lim_.tripod[2], dt);
+    sat[8] = hex_rot_[2].step(hi, lim_.hexapod[5], dt);
+    out.tripod[2] = tri_yaw_.x;
+    out.hexapod[5] = hex_rot_[2].x;
+  }
+  return out;
+}
+
+}  // namespace mcue

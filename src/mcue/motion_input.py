@@ -81,8 +81,8 @@ def from_kinematics(t, v, a_long, kappa, slope, dslope_ds, bank=None, meta=None,
     f_y = v * v * kappa * np.cos(bank) - sgn * G * np.sin(bank)
     f_z = G * np.cos(theta) * np.cos(bank) + v * v * dslope_ds
     r = v * kappa
-    q = v * dslope_ds
-    p = np.gradient(sgn * bank, t)
+    q = -v * dslope_ds                      # nose-up road rotation is negative about +y
+    p = -np.gradient(sgn * bank, t)         # inside-down bank in a left turn = left side down = negative about +x
     tu = np.arange(t[0], t[-1], 1.0 / rate_hz)
     rs = lambda a: np.interp(tu, t, a)
     return MotionInput(t=tu - tu[0], f_x=rs(f_x), f_y=rs(f_y), f_z=rs(f_z), p=rs(p), q=rs(q), r=rs(r),

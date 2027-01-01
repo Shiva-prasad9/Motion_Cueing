@@ -1,0 +1,19 @@
+# Classical 9-DoF washout parameters (initial values, to be tuned on Interlagos; see docs/phase1_design.md)
+scale:
+  translational: [0.5, 0.5, 0.5]     # surge, sway, heave
+  rotational:    [1.0, 1.0, 1.0]     # roll, pitch, yaw rate
+divider:
+  order: 3                           # odd order avoids crossover cancellation (see docs)
+  complementary: false               # false = independent filters (reference design)
+  f_low_hz: 0.3                      # tilt path low-pass / lower tripod band edge
+  f_high_hz: 1.5                     # hexapod high-pass / upper tripod band edge
+  f_heave_hz: 0.5
+washout:
+  order: 2
+  tripod_hz: 0.2
+  hexapod_hz: 0.5
+  rotational_hz: 0.3
+yaw_divider_hz: 0.5
+tilt_rate_max_dps: 3.0               # PLACEHOLDER until confirmed from a source
+tripod_enabled: true
+derate: 0.75

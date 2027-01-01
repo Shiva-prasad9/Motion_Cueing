@@ -19,3 +19,4 @@ data/motion/*
 !data/motion/.gitkeep
 build_cpp/
 *.so
+.vscode/

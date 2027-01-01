@@ -18,3 +18,14 @@ def test_rejects_nonuniform_and_nan():
     with pytest.raises(ValueError): m.validate()
     m = _mi(); m.f_x[3] = np.nan
     with pytest.raises(ValueError): m.validate()
+
+
+def test_sign_convention_right_handed():
+    t = np.arange(0, 10, 0.05); v = 50 + 0 * t
+    # crest-to-climb: slope increasing with s -> road pitching nose-up -> negative q about +y
+    up = from_kinematics(t, v, 0 * t, 0 * t, 0 * t, 1e-3 + 0 * t, meta={"source": "u", "version": "0"})
+    assert np.all(up.q < 0)
+    # entering an inside bank in a left turn: left side goes down -> negative roll rate
+    bank = np.clip(np.radians(3) * (t / 5), 0, np.radians(3))
+    left = from_kinematics(t, v, 0 * t, 0.01 + 0 * t, 0 * t, 0 * t, bank=bank, meta={"source": "u", "version": "0"})
+    assert left.p[20] < 0
