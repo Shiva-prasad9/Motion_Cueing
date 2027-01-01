@@ -10,4 +10,5 @@ thresholds:            # thesis section 2.7.2 ("assumes ... 0.17 m/s^2 and 3 deg
   translational_mps2: 0.17  # same value used for x, y, z (thesis table 2.3 lists 0.28 for vertical; not used here)
   rotational_dps: 3.0       # same value used for roll, pitch, yaw
 smoothing_s: 2.0       # causal moving average for display only; thesis rating model uses N=10 samples at 0.2 s (section 6.6.4)
-reference_scaled: false  # compare the simulator with the UNSCALED vehicle motion (the cost of scaling is part of the error)
+reference_scaled: true   # compare with the vehicle motion scaled by the washout's own k_f / k_w (our choice: isolates the filter's fidelity;
+                         # the unscaled comparison hides differences because F1 forces exceed the platform by 5-10x)

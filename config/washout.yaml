@@ -4,8 +4,8 @@ scale:
   translational: [0.3, 0.3, 0.3]     # surge, sway, heave
   rotational:    [1.0, 1.0, 1.0]     # roll, pitch, yaw rate
 divider:
-  order: 3                           # odd order avoids crossover cancellation (see docs)
-  complementary: false               # false = independent filters (reference design)
+  order: 1                           # thesis sections 3.2/3.4/3.7: first-order divider; the washout below is second order (total third order to position)
+  complementary: true                # thesis: complementary filters (low + band + high = input). false = independent filters (our earlier variant)
   f_low_hz: 0.25                     # tilt low-pass / lower tripod edge: tripod can render k~0.3 of median demand from here
   f_high_hz: 0.7                     # hexapod takes over: tripod and hexapod capability cross near 0.6 Hz
   f_heave_hz: 0.15                   # hexapod can render k>=1 of heave demand above ~0.16 Hz
