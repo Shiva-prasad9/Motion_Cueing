@@ -120,3 +120,28 @@ Unit tests with known answers: steady corner gives pure tilt after the transient
 2. **C++ core with pybind11**, no Python-then-port step (avoids rework).
 3. **Train on Interlagos, test on Monza and Spa.** Monaco excluded (documented gate exception).
 4. **Tilt-rate limit:** a few deg/s typical; the exact default is set only after confirming the figure from a source.
+
+## 12. Perception model, incongruence metric and first classical result (2026-01-01)
+Sole reference from here on: F. Ellensohn, *Urban Motion Cueing Algorithms: Trajectory Optimization for Driving Simulators*, TUM 2019 (section numbers below refer to it).
+
+**Vestibular model** (C++, `cpp/src/vestibular.cpp`, `config/perception.yaml`). Semicircular canals `tauL tauA s^2 / ((1+tauL s)(1+tauA s))`, tauL 5.73 s, tauA 80 s (eq. 2.48, 5.10a). Otolith `kappa (1+tauA s)/((1+tauL s)(1+tauS s))`, kappa 0.4, tauA 10 s, tauL 5 s, tauS 0.016 s (eq. 5.10b). The thesis attributes the values to Telban et al.; they were not re-checked against that source. Thresholds are not applied inside the model (section 5.3.2 neglects them); 0.17 m/s^2 and 3 deg/s (section 2.7.2) normalise the error. Exact zero-order-hold discretisation; tests: exact agreement with scipy's ZOH solution (1e-6), within 3 % of the continuous solution for band-limited input, C++ frequency-response tests. The thesis prints the otolith output matrix (eq. 5.18) without kappa in its first element; the implementation follows the transfer function (5.10b) instead.
+
+**Metric: perceived motion incongruence (PMI).** PMI(t) = norm of the six-axis difference between the perceived simulator and perceived vehicle motion, each axis divided by its threshold (the thesis cost term of eq. 5.37/5.39 with all weights 1). Unit: multiples of the perception threshold. It is *not* the thesis' continuous or post-hoc rating (CR/PR are human ratings from 35 participants, section 6.4.1). The thesis' fitted rating model predicted another algorithm's ratings 33-46 % worse than its own (section 6.6.4, Table 6.6), so no rating model is fitted here and the 0-10 scale is not claimed. Display smoothing: 2 s causal moving average (the thesis rating model uses N = 10 samples at 0.2 s).
+
+**Segmentation** (`src/mcue/segments.py`): corners from smoothed yaw rate with hysteresis, S-curves merged (opposite-sign corners, at most 10 s), braking zones, straights. Labels are generic (`Turn 3 medium`); official corner names were not verified.
+
+**Reference facts taken from the thesis:** tilt rate about 3 deg/s and tilt angle 20-30 deg are the usual limits (sections 2.7.1, 3.3); scaling of 0.4-0.75 is considered acceptable for road vehicles (section 3.1); frequency dividers are *complementary* first-order filters (sections 3.2, 3.7); the washout is a second-order high-pass behind the divider so that acceleration-to-position has third order (section 3.4); workspace limits are handled by a separate supervision module (3.7.1), not by the filters.
+
+**First result** (`docs/classical_baseline.md`, figures `docs/figures/perception_{1_track,2_timeline,3_axes}.png`, Interlagos real lap, neutral defaults from section 4c): lap-mean PMI 76 threshold multiples; a platform that does not move scores 76.4. So, against the unscaled vehicle, the current classical washout is 0-1 % better than no motion. Against the vehicle scaled by the same k_f it is 3-17 % *worse* than no motion. Sway dominates the error (up to about 190 thresholds), then surge, then yaw rate.
+
+**Why, and what was checked.** Not a mapping error: a sinusoid test without saturation (0.5 m/s^2, k_f = 1) gives PMI ratios (washout / at rest, below 1 is better):
+
+| divider | 0.05 Hz | 0.1 | 0.2 | 0.3 | 0.5 | 1.0 | 1.5 |
+|---|---|---|---|---|---|---|---|
+| independent, order 3 (current defaults) | 0.93 | 0.97 | 1.43 | 1.11 | 0.65 | 1.77 | 1.28 |
+| complementary, order 1 (thesis structure) | 1.01 | 1.06 | 0.97 | 0.95 | 0.83 | 0.57 | 0.46 |
+
+Independent third-order high-passes at the crossovers add about 100 degrees of phase lead just above their corner frequency, which turns cues into false cues. The thesis structure helps from 0.3 Hz up but not below 0.1 Hz. On the lap both structures stay near 1.0 (thesis structure: 0.98 unscaled, 1.00-1.03 scaled) because the lap's demand (3-4 g, mostly 0.1-0.5 Hz) is far beyond what the generic platform renders at those frequencies (see section 4c).
+
+**Open decisions (user):** (1) classical baseline structure: keep independent third-order dividers or switch to the thesis structure (complementary, first order); (2) compare against the unscaled or the scaled vehicle motion (`reference_scaled` in `config/perception.yaml`); (3) order of the improvement steps. Nothing above is tuned.
+
