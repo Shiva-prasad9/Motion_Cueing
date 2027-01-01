@@ -18,7 +18,7 @@ PlatformLimits generic_limits() {     // generic placeholder limits, SI (angles 
                AxisLimit{0.26, 1.0, 17.0}, AxisLimit{0.26, 1.0, 17.0}, AxisLimit{0.26, 1.0, 17.0}};
   return p;
 }
-WashoutConfig unit_cfg() { WashoutConfig c; c.k_f = {1, 1, 1}; return c; }
+WashoutConfig unit_cfg() { WashoutConfig c; c.k_f = {1, 1, 1}; c.k_tilt = {1, 1}; c.tilt_soft_limit = false; return c; }
 
 struct Trace { std::vector<CueCommand> out; std::vector<WashoutInfo> info; };
 Trace run(ClassicalWashout& w, double T, const std::function<CueInput(double)>& gen) {
@@ -57,6 +57,22 @@ TEST_CASE("sustained sway becomes roll tilt (right side down = positive), satura
     CHECK(tr.out.back().hexapod[3] == Approx(0.26).margin(1e-6));
     CHECK(tr.info.back().saturated[6]);
   }
+}
+
+TEST_CASE("tilt gain is independent of the translational gain", "[washout]") {
+  auto cfg = unit_cfg(); cfg.k_f = {0.0, 0.0, 0.0}; cfg.k_tilt = {0.5, 0.5};
+  ClassicalWashout w(cfg, generic_limits());
+  const auto tr = run(w, 150, [](double) { auto i = rest(); i.f[0] = 2.0; return i; });
+  CHECK(tr.out.back().hexapod[4] == Approx(-0.5 * 2.0 / kGravity).margin(2e-3));   // tilt follows k_tilt even with k_f = 0
+}
+
+TEST_CASE("soft tilt limit: unity gain for small angles, smooth compression, never exceeds the limit", "[washout]") {
+  auto cfg = unit_cfg(); cfg.tilt_soft_limit = true; cfg.tilt_rate_max = 10.0;
+  auto final_roll = [&](double fy) { ClassicalWashout w(cfg, generic_limits()); return run(w, 100, [fy](double) { auto i = rest(); i.f[1] = fy; return i; }).out.back().hexapod[3]; };
+  CHECK(final_roll(0.2) == Approx(0.2 / kGravity).epsilon(0.01));            // small angle: ~linear
+  const double big = final_roll(20.0), bigger = final_roll(60.0);
+  CHECK(big < 0.26); CHECK(bigger <= 0.26 + 1e-12); CHECK(bigger >= big);      // monotonic, never above the limit
+  CHECK(bigger > 0.99 * 0.26 * std::tanh(60.0 / kGravity / 0.26) - 1e-3);
 }
 
 TEST_CASE("short pulse displaces the platforms and both return to centre", "[washout]") {

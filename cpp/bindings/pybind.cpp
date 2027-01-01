@@ -43,6 +43,7 @@ PYBIND11_MODULE(_core, m) {
       .def_readwrite("f_heave_hz", &WashoutConfig::f_heave_hz).def_readwrite("washout_order", &WashoutConfig::washout_order)
       .def_readwrite("wo_tripod_hz", &WashoutConfig::wo_tripod_hz).def_readwrite("wo_hexapod_hz", &WashoutConfig::wo_hexapod_hz)
       .def_readwrite("wo_rot_hz", &WashoutConfig::wo_rot_hz).def_readwrite("f_yaw_hz", &WashoutConfig::f_yaw_hz)
+      .def_readwrite("k_tilt", &WashoutConfig::k_tilt).def_readwrite("tilt_soft_limit", &WashoutConfig::tilt_soft_limit)
       .def_readwrite("tilt_rate_max", &WashoutConfig::tilt_rate_max).def_readwrite("tripod_enabled", &WashoutConfig::tripod_enabled);
 
   using Arr2 = py::array_t<double, py::array::c_style | py::array::forcecast>;

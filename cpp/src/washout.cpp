@@ -58,6 +58,7 @@ ClassicalWashout::ClassicalWashout(const WashoutConfig& c, const PlatformLimits&
   const double f_hp = c.tripod_enabled ? c.f_high_hz : c.f_low_hz;   // hexapod-only: hexapod takes all above f_low
   for (int i = 0; i < 2; ++i) {
     lp_[i] = Butterworth(FilterType::LowPass, n, c.f_low_hz, fs);
+    lp_tilt_[i] = Butterworth(FilterType::LowPass, n, c.f_low_hz, fs);
     hp_[i] = Butterworth(FilterType::HighPass, n, f_hp, fs);
     bp_hp_[i] = Butterworth(FilterType::HighPass, n, c.f_low_hz, fs);
     bp_lp_[i] = Butterworth(FilterType::LowPass, n, c.f_high_hz, fs);
@@ -73,7 +74,7 @@ ClassicalWashout::ClassicalWashout(const WashoutConfig& c, const PlatformLimits&
 }
 
 void ClassicalWashout::reset() {
-  for (int i = 0; i < 2; ++i) { lp_[i].reset(); hp_[i].reset(); bp_hp_[i].reset(); bp_lp_[i].reset(); wo_t_[i].reset(); tri_[i] = {}; }
+  for (int i = 0; i < 2; ++i) { lp_[i].reset(); lp_tilt_[i].reset(); hp_[i].reset(); bp_hp_[i].reset(); bp_lp_[i].reset(); wo_t_[i].reset(); tri_[i] = {}; }
   heave_hp_.reset();
   for (int i = 0; i < 3; ++i) { wo_h_[i].reset(); wo_rot_[i].reset(); hex_[i] = {}; hex_rot_[i] = {}; }
   yaw_lp_.reset(); yaw_hp_.reset();
@@ -124,11 +125,13 @@ CueCommand ClassicalWashout::step(const CueInput& in, double dt) {
   // --- tilt coordination: sustained surge/sway as gravity. f_x = a_x - g sin(pitch) => pitch = -f_x/g; f_y = a_y + g sin(roll) => roll = f_y/g
   {
     bool rate_r = false, rate_p = false;
-    const double roll_raw = low[1] / kGravity, pitch_raw = -low[0] / kGravity;
-    const double roll_t = clampd(roll_raw, -lim_.hexapod[3].stroke, lim_.hexapod[3].stroke);
-    const double pitch_t = clampd(pitch_raw, -lim_.hexapod[4].stroke, lim_.hexapod[4].stroke);
-    sat[6] = roll_t != roll_raw;     // tilt demand beyond the angle limit is saturation
-    sat[7] = pitch_t != pitch_raw;
+    const double tilt_low[2] = {lp_tilt_[0].process(cfg_.k_tilt[0] * in.f[0]), lp_tilt_[1].process(cfg_.k_tilt[1] * in.f[1])};
+    const double roll_raw = tilt_low[1] / kGravity, pitch_raw = -tilt_low[0] / kGravity;
+    const double Lr = lim_.hexapod[3].stroke, Lp = lim_.hexapod[4].stroke;
+    const double roll_t = cfg_.tilt_soft_limit ? Lr * std::tanh(roll_raw / Lr) : clampd(roll_raw, -Lr, Lr);
+    const double pitch_t = cfg_.tilt_soft_limit ? Lp * std::tanh(pitch_raw / Lp) : clampd(pitch_raw, -Lp, Lp);
+    sat[6] = std::abs(roll_raw) > Lr;     // tilt demand beyond the angle limit is saturation (soft-compressed or clipped)
+    sat[7] = std::abs(pitch_raw) > Lp;
     tilt_roll_ = rate_limit(tilt_roll_, roll_t, cfg_.tilt_rate_max, dt, &rate_r);
     tilt_pitch_ = rate_limit(tilt_pitch_, pitch_t, cfg_.tilt_rate_max, dt, &rate_p);
     info_.tilt_rate_limited = {rate_r, rate_p};

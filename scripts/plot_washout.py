@@ -94,7 +94,7 @@ kinematic_grid([("Tripod yaw", tri[:, 2], 2, 2, C["tri"]), ("Hexapod yaw", hexp[
 
 # ---------- 7. isolated washout check: sustained push vs short pulse
 fs = mi.rate_hz; N = int(60 * fs); tt = np.arange(N) / fs
-cfg1 = load_washout_config(**{"k_f": [1, 1, 1]})
+cfg1 = load_washout_config(**{"k_f": [1, 1, 1], "k_tilt": [1, 1], "tilt_soft_limit": False})
 def case(fx):
     f = np.zeros((N, 3)); f[:, 2] = G; f[:, 0] = fx
     w = _core.ClassicalWashout(cfg1, lim); cfg1.fs_hz = fs

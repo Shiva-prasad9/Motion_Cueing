@@ -34,7 +34,11 @@ struct WashoutConfig {
   double wo_rot_hz{0.3};
   // yaw frequency divider (low -> tripod, high -> hexapod)
   double f_yaw_hz{0.5};
-  // tilt coordination: tilt rate limit (rad/s). DEFAULT IS A PLACEHOLDER pending a sourced value.
+  // tilt coordination has its OWN gain (applied to the raw force, independent of k_f) and a soft angle limit:
+  // angle = L*tanh(raw/L) (gain 1 for small angles, smooth compression, never a hard clip).
+  std::array<double, 2> k_tilt{0.05, 0.05};   // surge->pitch, sway->roll
+  bool tilt_soft_limit{true};
+  // tilt rate limit (rad/s). DEFAULT IS A PLACEHOLDER pending a sourced value.
   double tilt_rate_max{0.0524};       // 3 deg/s
   bool tripod_enabled{true};          // false = hexapod-only baseline (no divider; hexapod takes everything above f_low)
 };
@@ -70,6 +74,7 @@ class ClassicalWashout : public CueingAlgorithm {
   PlatformLimits lim_;
   // translation filters (x, y)
   Butterworth lp_[2], hp_[2], bp_hp_[2], bp_lp_[2];
+  Butterworth lp_tilt_[2];                 // low-pass feeding tilt coordination (separate gain)
   Butterworth heave_hp_;
   Butterworth wo_t_[2], wo_h_[3];          // washout high-passes on accelerations
   Butterworth wo_rot_[3];                  // rotational washout on rates
