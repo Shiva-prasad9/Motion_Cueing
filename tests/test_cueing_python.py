@@ -32,7 +32,8 @@ def test_sustained_corner_gives_roll_and_returns_to_centre():
 @pytest.mark.xfail(strict=True, reason="KNOWN LIMITATION: after saturation the washout has no position feedback, so the tripod stays at its end stop. "
                                        "Remove this marker when a centring term is added.")
 def test_platform_recentres_after_saturating_push():
-    out = run_washout(_mi(fy=2.0), load_washout_config(**{"k_f": [1, 1, 1], "k_tilt": [1, 1], "tilt_soft_limit": False}), load_platform(derate=1.0))
+    # 40 m/s^2 push (saturates hard); also observed: 10 m/s^2 leaves the tripod 0.32 m off-centre after 60 s
+    out = run_washout(_mi(fy=40.0), load_washout_config(**{"k_f": [1, 1, 1], "k_tilt": [1, 1], "tilt_soft_limit": False}), load_platform(derate=1.0))
     assert np.abs(out["tripod"][-1, :2]).max() < 3e-3
 
 

@@ -65,6 +65,19 @@ d. The `R` transforms mainly handle tripod yaw rotating the hexapod frame, and m
 | 4 | +3.0 dB | +2.7 dB | +2.9 dB |
 Even-order independent Butterworth bands are in anti-phase at the crossover, so a second-order divider would create a near-complete "hole" in the felt motion there. The washout (return-to-centre high-pass) stays second order as you prefer; this applies only to the **frequency divider**. Options to test as an A/B KPI (not decide by assumption): (i) odd-order divider (1st or 3rd), (ii) the complementary-split switch, (iii) keep your reference design if its filters differ from my Butterworth assumption. Default until tested: **3rd-order divider, 2nd-order washout**.
 
+## 4c. Neutral starting values from demand spectrum vs platform capability (2026-01-01)
+Method (`scripts/crossover_analysis.py`, generic platform derated 0.75, median of Interlagos, Monza, Spa real-lap reconstructions, 1/3-octave bands): demanded acceleration amplitude per band versus what each path can render at that frequency, `min(acc limit, vel limit*w, stroke*w^2)` for the tripod and hexapod, and `g*min(sin(angle limit), tilt rate/w)` for tilt. The ratio is the largest scale k a path can render. Figures: `docs/figures/crossover_1_demand_vs_capability.png`, `crossover_2_max_scale.png`.
+Findings: demand is concentrated at low frequency (sway ~8 m/s^2 at 0.13 Hz); the tripod out-performs the hexapod below ~0.6 Hz (4x the stroke), the hexapod above; tilt can render only ~7-9 % of sway (rate limit, placeholder) and ~11-22 % of surge; a scale k=0.3 is feasible for the tripod only from ~0.2-0.25 Hz. Laps of 75-105 s cannot resolve content below ~0.1 Hz.
+Values set: divider 0.25 / 0.7 Hz (third order), heave high-pass 0.15 Hz, washouts 0.06 (tripod) and 0.25 (hexapod) Hz, tilt gains 0.12 (surge) and 0.07 (sway), k_f 0.3.
+Screening of these values (mean of 3 circuits; sway; k_f 0.3) shows the fidelity-versus-stroke trade-off, to be settled by the optimisation, not by hand:
+| Variant | corr at 0.33 Hz / 0.17 Hz | max travel (m) | within 10 % of centre | beyond 80 % of stroke | mean abs position |
+|---|---|---|---|---|---|
+| previous (0.1/1.5 Hz, washouts 0.05/0.3) | +0.65 / -0.12 | 0.75 | 13 % | 6.1 % | 49 % |
+| neutral, order 3 (adopted) | +0.27 / -0.50 | 0.19 | 19 % | 5.5 % | 38 % |
+| neutral, order 2 | +0.36 / -0.42 | 0.32 | 18 % | 7.4 % | 40 % |
+| neutral, order 1 | +0.45 / +0.02 | 0.50 | 16 % | 14.0 % | 45 % |
+Divider order and the crossover/washout frequencies are optimisation variables. Content below the lower edge is reproduced with inverted phase (the false-cue effect the KPI will measure).
+
 ## 5. Vestibular model (evaluation metric)
 Standard linear models: **otolith** (specific force sensor) and **semicircular canals** (angular velocity sensor, with high-pass behaviour). The platform's felt specific force is translational acceleration plus the gravity component from tilt. Both the real demand and the platform motion are passed through the same model; the difference is the sensation error. Parameter values come from the literature (Telban-Cardullo / Young-Meiry style); **I will cite and verify each value against its source before use**, not from memory.
 Limit: a linear model of a seated driver; no visual or vibration cues. Used for *relative* comparison.

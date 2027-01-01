@@ -1,21 +1,22 @@
-# Classical 9-DoF washout parameters (initial values, to be tuned on Interlagos; see docs/phase1_design.md)
+# Classical 9-DoF washout parameters: NEUTRAL starting values derived from demand spectrum vs platform capability
+# (scripts/crossover_analysis.py, docs/phase1_design.md section 4c). Not optimised; optimisation comes later.
 scale:
   translational: [0.3, 0.3, 0.3]     # surge, sway, heave
   rotational:    [1.0, 1.0, 1.0]     # roll, pitch, yaw rate
 divider:
   order: 3                           # odd order avoids crossover cancellation (see docs)
   complementary: false               # false = independent filters (reference design)
-  f_low_hz: 0.1                      # tilt path low-pass / lower tripod band edge (0.3 inverted 0.3 Hz cues; see docs)
-  f_high_hz: 1.5                     # hexapod high-pass / upper tripod band edge
-  f_heave_hz: 0.5
+  f_low_hz: 0.25                     # tilt low-pass / lower tripod edge: tripod can render k~0.3 of median demand from here
+  f_high_hz: 0.7                     # hexapod takes over: tripod and hexapod capability cross near 0.6 Hz
+  f_heave_hz: 0.15                   # hexapod can render k>=1 of heave demand above ~0.16 Hz
 washout:
   order: 2
-  tripod_hz: 0.05
-  hexapod_hz: 0.3
+  tripod_hz: 0.06
+  hexapod_hz: 0.25
   rotational_hz: 0.3
 yaw_divider_hz: 0.5
 tilt:
-  gain: [0.05, 0.05]               # separate from translational scale: surge->pitch, sway->roll
+  gain: [0.12, 0.07]               # surge->pitch, sway->roll; ~ the largest k the 3 deg/s tilt rate allows (placeholder rate)
   soft_limit: true                   # tanh compression instead of a hard clip at the hexapod angle limit
 tilt_rate_max_dps: 3.0               # PLACEHOLDER until confirmed from a source
 tripod_enabled: true
