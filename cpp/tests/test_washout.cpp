@@ -82,6 +82,28 @@ TEST_CASE("outputs never exceed the limits under violent input, and saturation i
   CHECK(any_sat);
 }
 
+TEST_CASE("acceleration, velocity and position limits all hold under violent input (no end-stop impulses)", "[washout][property]") {
+  const auto lim = generic_limits();
+  ClassicalWashout w(unit_cfg(), lim);
+  std::mt19937 rng(11); std::uniform_real_distribution<double> U(-60, 60);
+  const auto tr = run(w, 90, [&](double) { CueInput i; i.f = {U(rng), U(rng), kGravity + U(rng)}; return i; });
+  const double dt = 1.0 / w.config().fs_hz;
+  int guard_hits = 0;
+  for (size_t k = 2; k < tr.out.size(); ++k) {
+    for (int a = 0; a < 3; ++a) {
+      const double x0 = tr.out[k - 2].hexapod[a], x1 = tr.out[k - 1].hexapod[a], x2 = tr.out[k].hexapod[a];
+      const double v1 = (x2 - x1) / dt, acc = (x2 - 2 * x1 + x0) / (dt * dt);
+      CHECK(std::abs(v1) <= lim.hexapod[a].vel * 1.001 + lim.hexapod[a].acc * dt);
+      if (std::abs(acc) > lim.hexapod[a].acc * 1.001) ++guard_hits;
+    }
+    for (int a = 0; a < 2; ++a) {
+      const double x0 = tr.out[k - 2].tripod[a], x1 = tr.out[k - 1].tripod[a], x2 = tr.out[k].tripod[a];
+      if (std::abs((x2 - 2 * x1 + x0) / (dt * dt)) > lim.tripod[a].acc * 1.001) ++guard_hits;
+    }
+  }
+  CHECK(guard_hits == 0);
+}
+
 TEST_CASE("tilt rate never exceeds the limit", "[washout]") {
   auto cfg = unit_cfg(); cfg.tilt_rate_max = 0.03;
   ClassicalWashout w(cfg, generic_limits());

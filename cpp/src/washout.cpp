@@ -14,16 +14,25 @@ std::array<double, 2> ClassicalWashout::rotate_z(double x, double y, double psi)
 }
 
 bool ClassicalWashout::Axis::step(double a, const AxisLimit& lim, double dt) {
-  bool limited = false;
-  if (std::abs(a) > lim.acc) { a = clampd(a, -lim.acc, lim.acc); limited = true; }
-  v += a * dt;
-  if (std::abs(v) > lim.vel) { v = clampd(v, -lim.vel, lim.vel); limited = true; }
+  // Limit the acceleration so that acceleration, velocity AND position limits all hold without impulses:
+  // the velocity may never exceed what can still be braked to rest within the remaining stroke at 90 % of
+  // the acceleration limit (braking-distance limiter). A hard position clamp remains only as a last-resort guard.
+  const double A = lim.acc, V = lim.vel, S = lim.stroke, Ab = 0.9 * A;
+  // room left after the worst-case displacement of this step (velocity may still grow by A*dt), minus the
+  // discrete-time stopping correction
+  const double step_pos = (std::max(v, 0.0) + A * dt) * dt, step_neg = (std::max(-v, 0.0) + A * dt) * dt;
+  const double room_pos = std::max(S - x - step_pos, 0.0), room_neg = std::max(S + x - step_neg, 0.0);
+  const double v_pos = std::max(std::sqrt(2.0 * Ab * room_pos) - 0.5 * Ab * dt, 0.0);
+  const double v_neg = std::max(std::sqrt(2.0 * Ab * room_neg) - 0.5 * Ab * dt, 0.0);
+  const double hi = std::min({A, (V - v) / dt, (v_pos - v) / dt});
+  const double lo = std::max({-A, (-V - v) / dt, (-v_neg - v) / dt});
+  double out;
+  if (lo > hi) out = (hi < 0.0) ? -A : A;      // infeasible: brake as hard as the acceleration limit allows
+  else out = clampd(a, lo, hi);
+  bool limited = std::abs(out - a) > 1e-9;
+  v += out * dt;
   x += v * dt;
-  if (std::abs(x) > lim.stroke) {
-    x = clampd(x, -lim.stroke, lim.stroke);
-    v = 0.0;                                   // anti-windup: stop pushing into the end stop
-    limited = true;
-  }
+  if (std::abs(x) > S) { x = clampd(x, -S, S); v = 0.0; limited = true; }   // last-resort guard (should not trigger)
   return limited;
 }
 
