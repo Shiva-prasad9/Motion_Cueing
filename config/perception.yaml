@@ -1,0 +1,13 @@
+# Perception model and incongruence metric. Sole source: Ellensohn, "Urban Motion Cueing Algorithms", TUM 2019.
+vestibular:            # thesis eq. 5.10 (attributed there to Telban et al.; not re-checked against that source)
+  semi_tau_long_s: 5.73    # semicircular canals, eq. 2.48
+  semi_tau_adapt_s: 80.0
+  oto_kappa: 0.4           # otolith, eq. 5.10b
+  oto_tau_a_s: 10.0
+  oto_tau_l_s: 5.0
+  oto_tau_s_s: 0.016
+thresholds:            # thesis section 2.7.2 ("assumes ... 0.17 m/s^2 and 3 deg/s according to Reid and Nahon"); also eq. 5.39
+  translational_mps2: 0.17  # same value used for x, y, z (thesis table 2.3 lists 0.28 for vertical; not used here)
+  rotational_dps: 3.0       # same value used for roll, pitch, yaw
+smoothing_s: 2.0       # causal moving average for display only; thesis rating model uses N=10 samples at 0.2 s (section 6.6.4)
+reference_scaled: false  # compare the simulator with the UNSCALED vehicle motion (the cost of scaling is part of the error)

@@ -5,6 +5,7 @@
 #include "mcue/cueing.hpp"
 #include "mcue/filters.hpp"
 #include "mcue/platform.hpp"
+#include "mcue/vestibular.hpp"
 #include "mcue/washout.hpp"
 
 namespace py = pybind11;
@@ -70,4 +71,29 @@ PYBIND11_MODULE(_core, m) {
         }
         py::dict d; d["tripod"] = tri; d["hexapod"] = hex; d["tilt"] = tilt; d["saturated"] = sat; d["tilt_rate_limited"] = trl; return d;
       }, py::arg("f"), py::arg("w"), py::arg("dt"));
+
+  py::class_<VestibularParams>(m, "VestibularParams").def(py::init<>())
+      .def_readwrite("semi_tau_long", &VestibularParams::semi_tau_long).def_readwrite("semi_tau_adapt", &VestibularParams::semi_tau_adapt)
+      .def_readwrite("oto_kappa", &VestibularParams::oto_kappa).def_readwrite("oto_tau_a", &VestibularParams::oto_tau_a)
+      .def_readwrite("oto_tau_l", &VestibularParams::oto_tau_l).def_readwrite("oto_tau_s", &VestibularParams::oto_tau_s);
+  // perceived specific force and angular velocity over a whole record; f (N,3) [m/s^2], w (N,3) [rad/s]; returns (N,6) = [f_hat, w_hat]
+  m.def("vestibular_run", [](const VestibularParams& p, double fs_hz, Arr2 f, Arr2 w) {
+    if (f.ndim() != 2 || f.shape(1) != 3 || w.ndim() != 2 || w.shape(1) != 3 || f.shape(0) != w.shape(0) || f.shape(0) < 1)
+      throw std::invalid_argument("f and w must both have shape (N, 3), N >= 1");
+    const py::ssize_t n = f.shape(0);
+    Vestibular v(p, fs_hz);
+    auto F = f.unchecked<2>(); auto W = w.unchecked<2>();
+    v.reset(Eigen::Vector3d(F(0, 0), F(0, 1), F(0, 2)), Eigen::Vector3d(W(0, 0), W(0, 1), W(0, 2)));
+    py::array_t<double> out({n, (py::ssize_t)6});
+    auto O = out.mutable_unchecked<2>();
+    Eigen::Vector3d fh, wh;
+    for (py::ssize_t k = 0; k < n; ++k) {
+      v.step(Eigen::Vector3d(F(k, 0), F(k, 1), F(k, 2)), Eigen::Vector3d(W(k, 0), W(k, 1), W(k, 2)), fh, wh);
+      for (int j = 0; j < 3; ++j) { O(k, j) = fh[j]; O(k, 3 + j) = wh[j]; }
+    }
+    return out;
+  }, py::arg("params"), py::arg("fs_hz"), py::arg("f"), py::arg("w"));
+  m.def("vestibular_response", [](const VestibularParams& p, double omega) {
+    return py::make_tuple(Vestibular::oto_response(p, omega), Vestibular::semi_response(p, omega));
+  }, py::arg("params"), py::arg("omega_rad_s"));
 }
