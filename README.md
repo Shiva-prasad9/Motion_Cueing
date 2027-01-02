@@ -30,10 +30,16 @@ python scripts/run_manoeuvres.py        # figures and table in docs/road/
 | `docs/road/results.md` | Current road-car results |
 | `docs/f1/` | F1 data validation, first F1 results, design log |
 
-## Status
-- Classical washout: implemented, road-car values **not yet tuned** (see `docs/road/results.md`).
-- Vestibular model and perceived-motion score: implemented.
-- Next: tune the classical washout, cost-function optimisation, adaptive washout, LQR.
+## Status (paused 2027-01-02)
+- Classical washout implemented, with a live tuning UI, six road-car manoeuvres and result records.
+- Vestibular model and perceived-motion score implemented.
+- One hand-tuned road set: `config/road/washout.tuned.yaml`, results in `docs/road/tuned/results.md`
+  (starting values: `docs/road/results.md`).
+- **Finding:** no single fixed parameter set tried so far suits all manoeuvres. With the hand-tuned set the lane
+  changes beat a platform at rest, the slalom is level with it and the chicane is worse.
+- Not yet tried in the saved set: a much lower yaw washout (about 0.03 Hz) and a yaw-rate gain near 0.5, which
+  improved the scores in a sweep (chicane still worse than at rest).
+- Open next steps: cost-function optimisation (to see how far one fixed set can go), then adaptive washout.
 
 ## Limits of what can be claimed
 Scores are model predictions, not human ratings. Road manoeuvres are idealised kinematics. The F1 laps are
