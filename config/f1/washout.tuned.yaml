@@ -1,0 +1,36 @@
+# Hand-tuned classical washout, saved 2027-01-02 by scripts/tune_ui.py
+# circuit interlagos, platform.generic.yaml, tilt rate 3.0 deg/s: lap-mean PMI 22.05 (platform at rest 23.79)
+scale:
+  translational:
+  - 0.3
+  - 0.46
+  - 0.27
+  rotational:
+  - 1.0
+  - 1.0
+  - 1.0
+soft_scaling:
+  enabled: true
+  knee_mps2: 1.85
+divider:
+  order: 1
+  complementary: true
+  f_low_hz: 0.25
+  f_high_hz: 0.7
+  f_heave_hz: 0.16
+washout:
+  order: 2
+  tripod_hz: 0.03
+  hexapod_hz: 0.25
+  rotational_hz: 0.35
+  centring: true
+  zeta: 0.66
+yaw_divider_hz: 0.5
+tilt:
+  gain:
+  - 0.12
+  - 0.08
+  soft_limit: true
+tilt_rate_max_dps: 3.0
+tripod_enabled: true
+limit_brake_fraction: 0.9
