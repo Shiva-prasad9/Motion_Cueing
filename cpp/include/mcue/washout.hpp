@@ -53,6 +53,9 @@ struct WashoutConfig {
   bool tilt_soft_limit{true};
   // tilt rate limit (rad/s). DEFAULT IS A PLACEHOLDER pending a sourced value.
   double tilt_rate_max{0.0524};       // 3 deg/s
+  // share of the axis acceleration limit used by the braking-distance limiter before an end stop (ours).
+  // Lower = starts braking earlier and more gently. (0, 0.9].
+  double limit_brake_fraction{0.9};
   bool tripod_enabled{true};          // false = hexapod-only baseline (no divider; hexapod takes everything above f_low)
 };
 
@@ -75,6 +78,7 @@ class ClassicalWashout : public CueingAlgorithm {
  private:
   struct Axis {              // acceleration -> velocity -> position, with limits and anti-windup
     double v{0}, x{0};
+    double brake{0.9};
     bool step(double a, const AxisLimit& lim, double dt);   // returns true if any limit acted
     // washout about the actual state: a_in minus damping and centring feedback, then step()
     bool step_centred(double a_in, double fc_hz, double zeta, const AxisLimit& lim, double dt);
@@ -83,6 +87,7 @@ class ClassicalWashout : public CueingAlgorithm {
     double x{0};
     bool step(double rate, const AxisLimit& lim, double dt);
   };
+  void set_brake();
   static double rate_limit(double prev, double target, double max_rate, double dt, bool* limited);
 
   WashoutConfig cfg_;

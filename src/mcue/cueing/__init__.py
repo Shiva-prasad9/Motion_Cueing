@@ -36,7 +36,12 @@ def load_platform(derate: float | None = None, path: Path | None = None) -> "_co
 
 def load_washout_config(path: Path | None = None, **overrides) -> "_core.WashoutConfig":
     d = yaml.safe_load((path or ROOT / "config" / "washout.yaml").read_text())
+    return washout_config_from_dict(d, **overrides)
+
+
+def washout_config_from_dict(d: dict, **overrides) -> "_core.WashoutConfig":
     c = _core.WashoutConfig()
+    c.limit_brake_fraction = d.get("limit_brake_fraction", 0.9)
     c.k_f, c.k_w = d["scale"]["translational"], d["scale"]["rotational"]
     dv, wo = d["divider"], d["washout"]
     soft = d.get("soft_scaling", {})

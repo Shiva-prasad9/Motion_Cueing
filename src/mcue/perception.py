@@ -94,6 +94,11 @@ def incongruence(mi: MotionInput, out: dict | None, cfg: dict | None = None,
     out=None evaluates a platform at rest (specific force = gravity only): a scale reference, not an algorithm.
     """
     cfg = cfg or load_perception_config()
+    # the reference scale is fixed in config/perception.yaml, NOT taken from the washout being scored:
+    # otherwise lowering a washout gain also shrinks the reference and always looks better
+    ref = cfg["reference_scale"]
+    scale_f = ref["translational"] if scale_f is None else scale_f
+    scale_w = ref["rotational"] if scale_w is None else scale_w
     fs, dt = mi.rate_hz, 1.0 / mi.rate_hz
     fv, wv = vehicle_motion(mi, scale_f if cfg.get("reference_scaled") else None, scale_w if cfg.get("reference_scaled") else None)
     if out is None:

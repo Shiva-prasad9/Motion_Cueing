@@ -69,7 +69,7 @@ def test_pmi_is_zero_when_the_platform_is_not_asked_to_move():
 
 def test_pmi_of_platform_at_rest_equals_perceived_vehicle_cue():
     # platform at rest, vehicle sways at 2 m/s^2 for a long time: the otolith keeps 0.4 of it -> error ~ 0.8 m/s^2 / 0.17
-    r = incongruence(_mi(2.0), None)
+    r = incongruence(_mi(2.0), None, scale_f=[1, 1, 1], scale_w=[1, 1, 1])     # unscaled reference
     assert r["pmi"][-1] == pytest.approx(0.4 * 2.0 / 0.17, rel=0.02)
 
 
@@ -78,3 +78,9 @@ def test_washout_reduces_pmi_relative_to_platform_at_rest_for_a_sustained_cue():
     cfg = load_washout_config(); lim = load_platform(path=None)
     out = run_washout(mi, cfg, lim)
     assert incongruence(mi, out)["mean"] < incongruence(mi, None)["mean"]
+
+
+def test_reference_scale_is_fixed_and_not_taken_from_the_washout():
+    # default reference_scale is 0.3: a platform at rest sees 0.3 x the vehicle cue, whatever the washout gains are
+    r = incongruence(_mi(2.0), None)
+    assert r["pmi"][-1] == pytest.approx(0.3 * 0.4 * 2.0 / 0.17, rel=0.02)

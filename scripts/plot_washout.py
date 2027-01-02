@@ -19,7 +19,7 @@ fig_dir = root / "docs" / "figures"; fig_dir.mkdir(exist_ok=True)
 C = dict(demand="#222222", felt="#d62728", tilt="#1f77b4", tri="#2ca02c", hex="#ff7f0e", lim="#888888", sat="#ffb3b3")
 
 mi = MotionInput.load(root / "data" / "motion" / f"{stem}.npz")
-lim = load_platform(); L = limit_array(lim)
+lim = load_platform(path=Path(__file__).resolve().parents[1] / "config" / "platform.generic.yaml"); L = limit_array(lim)
 cfg = load_washout_config(**{"k_f": [kf] * 3, "k_w": [kw] * 3})
 o = run_washout(mi, cfg, lim)
 t, dt = mi.t, 1.0 / mi.rate_hz

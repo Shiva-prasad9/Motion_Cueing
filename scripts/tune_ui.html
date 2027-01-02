@@ -1,0 +1,211 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Washout tuning</title>
+<style>
+:root{--bg:#fff;--ink:#191919;--ink2:#666;--grid:#e7e7e7;--s1:#257de0;--s2:#f47230;--s3:#00b894;--warn:#dc3c3d}
+@media (prefers-color-scheme:dark){:root{--bg:#191919;--ink:#efefef;--ink2:#9c9c9c;--grid:#333;--s1:#338ced;--s2:#e76624;--s3:#00a888;--warn:#eb6263}}
+*{box-sizing:border-box}
+body{margin:0;font:13px/1.4 system-ui,sans-serif;background:var(--bg);color:var(--ink);display:grid;grid-template-columns:340px 1fr;height:100vh}
+aside{overflow:auto;border-right:1px solid var(--grid);padding:12px}
+main{overflow:auto;padding:12px 16px}
+h1{font-size:15px;margin:0 0 4px}h2{font-size:13px;margin:16px 0 4px}h3{font-size:13px;margin:18px 0 4px}
+.muted{color:var(--ink2);font-size:12px}
+.p{margin:10px 0}.p label{display:flex;justify-content:space-between;gap:8px;font-weight:600}
+.p input[type=range]{width:100%;accent-color:var(--s1)}
+.p input[type=number]{width:76px;background:var(--bg);color:var(--ink);border:1px solid var(--grid);border-radius:4px}
+.p.changed label span:first-child::after{content:" •";color:var(--s2)}
+button,select{background:var(--bg);color:var(--ink);border:1px solid var(--ink2);border-radius:4px;padding:3px 9px;font:inherit;cursor:pointer}
+.tiles{display:flex;flex-wrap:wrap;gap:22px}.tile b{display:block;font-size:22px}
+.legend span{margin-right:14px;white-space:nowrap}.legend i{display:inline-block;width:14px;height:3px;margin-right:5px;vertical-align:middle}
+svg{display:block;width:100%;overflow:visible}svg text{fill:var(--ink2);font-size:11px}
+#tip{position:fixed;display:none;pointer-events:none;background:var(--bg);border:1px solid var(--ink2);border-radius:4px;padding:6px 8px;font-size:12px;white-space:pre}
+#msg{color:var(--warn);min-height:18px}
+table{border-collapse:collapse;font-size:12px}td,th{padding:1px 12px 1px 0;text-align:right}th:first-child,td:first-child{text-align:left}
+</style>
+</head>
+<body>
+<aside>
+  <h1>Classical washout parameters</h1>
+  <div class="muted" id="where"></div>
+  <p><button id="reset">Reset to file</button> <button id="save">Save values</button></p>
+  <div id="params"></div>
+</aside>
+<main>
+  <div class="tiles" id="tiles"></div>
+  <div id="msg"></div>
+  <table id="table"></table>
+  <p><button id="pin">Pin current as comparison</button> <span class="muted" id="pinned">Nothing pinned.</span></p>
+
+  <h3>1. Whole lap: perceived motion incongruence (lower is better)</h3>
+  <div class="legend" id="leg1"></div><svg id="c1"></svg>
+
+  <h3>2. What the driver perceives and what the platforms do: <select id="axis">
+    <option>sway</option><option>surge</option><option>heave</option><option>yaw</option><option>roll</option><option>pitch</option></select></h3>
+  <div class="legend" id="leg2"></div><svg id="c2a"></svg>
+  <div class="legend" id="leg3"></div><svg id="c2b"></svg>
+
+  <h3>3. Lap-mean PMI against one parameter: <select id="sweepkey"></select></h3>
+  <div class="muted">Every other value stays as set. Moving a slider selects it here. The axis always spans at least 1 PMI, so a flat line means the parameter hardly matters.</div>
+  <svg id="c3"></svg>
+
+  <p class="muted">PMI is a model prediction in multiples of the perception threshold, not a human rating. The lap is reconstructed from
+  OpenF1: no content above about 2 Hz, braking peaks about 0.8x, no banking. It supports comparing settings, not claims about what a driver feels.
+  "No horizontal translation" is the same setting with surge/sway platform travel switched off: if your PMI is not below it, the travel is not helping.</p>
+</main>
+<div id="tip"></div>
+<script>
+"use strict";
+const $ = id => document.getElementById(id);
+let M, values, res, pinned = null, sweep = null, seq = 0, sweepSeq = 0, timer;
+const post = async (url, body) => {
+  const r = await fetch(url, {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify(body)});
+  const j = await r.json(); if (!r.ok) throw new Error(j.error); return j;
+};
+function el(tag, attrs = {}, parent, text) {
+  const e = document.createElementNS("http://www.w3.org/2000/svg", tag);
+  for (const k in attrs) e.setAttribute(k, attrs[k]);
+  if (text !== undefined) e.textContent = text;
+  if (parent) parent.appendChild(e); return e;
+}
+const legend = (id, items) => $(id).innerHTML = items.map(([n, c]) => `<span><i style="background:var(${c})"></i>${n}</span>`).join("");
+
+function chart(svg, {x, series, height, ylabel, xlabel, segments, tip, ymin, ymax, marker, top = 8, minSpan = 0}) {
+  svg.innerHTML = "";
+  const W = svg.clientWidth || 800, H = height, L = 52, R = 10, B = 30;
+  svg.setAttribute("viewBox", `0 0 ${W} ${H}`); svg.setAttribute("height", H);
+  const all = series.flatMap(s => s.y).filter(v => v !== null);
+  let lo = ymin ?? Math.min(0, ...all), hi = ymax ?? Math.max(...all, lo + 1e-6) * 1.08;
+  if (ymin === "data") { lo = Math.min(...all); hi = Math.max(...all); const pad = Math.max((hi - lo) * 0.1, (minSpan - (hi - lo)) / 2, 1e-3); lo -= pad; hi += pad; }
+  const x0 = x[0], x1 = x[x.length - 1];
+  const X = v => L + (v - x0) / (x1 - x0) * (W - L - R), Y = v => top + (hi - v) / (hi - lo) * (H - top - B);
+  const raw = (hi - lo) / 4, mag = 10 ** Math.floor(Math.log10(raw)), step = [1, 2, 5, 10].map(m => m * mag).find(s => s >= raw);
+  for (let v = Math.ceil(lo / step) * step; v <= hi; v += step) {
+    el("line", {x1: L, x2: W - R, y1: Y(v), y2: Y(v), stroke: "var(--grid)"}, svg);
+    el("text", {x: L - 6, y: Y(v) + 4, "text-anchor": "end"}, svg, +v.toFixed(3));
+  }
+  const rx = (x1 - x0) / 8, mx = 10 ** Math.floor(Math.log10(rx)), sx = [1, 2, 5, 10].map(m => m * mx).find(s => s >= rx);
+  for (let v = Math.ceil(x0 / sx) * sx; v <= x1 + 1e-9; v += sx) el("text", {x: X(v), y: H - 16, "text-anchor": "middle"}, svg, +v.toFixed(3));
+  el("text", {x: (L + W) / 2, y: H - 2, "text-anchor": "middle"}, svg, xlabel);
+  el("text", {transform: `translate(11,${(top + H - B) / 2}) rotate(-90)`, "text-anchor": "middle"}, svg, ylabel);
+  (segments || []).forEach(s => {
+    el("line", {x1: X(s.t0), x2: X(s.t0), y1: 2, y2: H - B, stroke: "var(--ink2)", "stroke-dasharray": "3 3", opacity: .5}, svg);
+    if (top > 40) el("text", {transform: `translate(${X((s.t0 + s.t1) / 2) + 4},${top - 6}) rotate(-90)`}, svg, s.label);
+  });
+  series.forEach(s => {
+    let d = "", pen = false;
+    s.y.forEach((v, i) => { if (v === null) { pen = false; return; } d += `${pen ? "L" : "M"}${X(x[i]).toFixed(1)},${Y(v).toFixed(1)}`; pen = true; });
+    el("path", {d, fill: "none", stroke: `var(${s.color})`, "stroke-width": s.width || 2, "stroke-dasharray": s.dash || "none", "stroke-linejoin": "round"}, svg);
+  });
+  if (marker !== undefined) el("line", {x1: X(marker), x2: X(marker), y1: top, y2: H - B, stroke: "var(--ink)", "stroke-width": 1.5}, svg);
+  const cross = el("line", {y1: top, y2: H - B, stroke: "var(--ink)", opacity: 0}, svg);
+  svg.onmousemove = ev => {
+    const box = svg.getBoundingClientRect(), px = (ev.clientX - box.left) * W / box.width;
+    const t = x0 + (px - L) / (W - L - R) * (x1 - x0);
+    let i = 0; x.forEach((v, k) => { if (Math.abs(v - t) < Math.abs(x[i] - t)) i = k; });
+    cross.setAttribute("x1", X(x[i])); cross.setAttribute("x2", X(x[i])); cross.setAttribute("opacity", .4);
+    $("tip").textContent = tip(i); $("tip").style.display = "block";
+    $("tip").style.left = Math.min(ev.clientX + 12, innerWidth - 260) + "px"; $("tip").style.top = ev.clientY + 12 + "px";
+  };
+  svg.onmouseleave = () => { $("tip").style.display = "none"; cross.setAttribute("opacity", 0); };
+}
+const f = v => v === null ? "-" : v.toFixed(2);
+const segAt = t => { let k = M.segments.findIndex(s => t >= s.t0 && t < s.t1); return k < 0 ? M.segments.length - 1 : k; };
+
+function draw() {
+  if (!res) return;
+  const delta = pinned ? `${(res.mean - pinned.mean >= 0 ? "+" : "")}${(res.mean - pinned.mean).toFixed(2)} vs pinned` : "lap mean";
+  const s = res.stops.map(v => v.toFixed(0));
+  $("tiles").innerHTML = [["PMI", f(res.mean), delta], ["RMS PMI", f(res.rms), "peaks weigh more"], ["Platform at rest", f(res.rest_mean), "no motion at all"],
+    ["No horizontal translation", f(res.no_trans_mean), "tilt, heave, rotation only"], ["Time near end stop: tripod x/y", `${s[0]} / ${s[1]} %`, `hexapod x/y/z ${s[2]} / ${s[3]} / ${s[4]} %`]]
+    .map(([a, b, c]) => `<div class="tile">${a}<b>${b}</b><span class="muted">${c}</span></div>`).join("");
+
+  $("table").innerHTML = `<tr><th>Axis</th><th>mean error</th><th>at rest</th><th>follows vehicle (correlation)</th></tr>` +
+    res.table.map(r => `<tr><td>${r.axis}</td><td>${f(r.err)}</td><td>${f(r.rest)}</td><td>${f(r.corr)}</td></tr>`).join("") +
+    `<tr><td colspan="4" class="muted">Tilt rate limiter active: roll ${res.tilt.rate[0].toFixed(0)} %, pitch ${res.tilt.rate[1].toFixed(0)} % of the lap. Tilt angle limit: roll ${res.tilt.angle[0].toFixed(0)} %, pitch ${res.tilt.angle[1].toFixed(0)} %. Correlation 1 = same shape, below 0 = opposite direction.</td></tr>`;
+
+  const one = [{y: res.rest, color: "--ink2", width: 1, dash: "4 3"}];
+  if (pinned) one.push({y: pinned.pmi, color: "--s2"});
+  one.push({y: res.pmi, color: "--s1"});
+  legend("leg1", [["current", "--s1"], ...(pinned ? [["pinned", "--s2"]] : []), ["platform at rest (dashed)", "--ink2"]]);
+  chart($("c1"), {x: res.t, series: one, height: 340, top: 140, segments: M.segments, xlabel: "Time (s), 2 s moving average", ylabel: "PMI",
+    tip: i => { const k = segAt(res.t[i]); return `${res.t[i].toFixed(1)} s  ${M.segments[k].label}\ncurrent ${f(res.pmi[i])}` + (pinned ? `\npinned  ${f(pinned.pmi[i])}` : "") +
+      `\nat rest ${f(res.rest[i])}\nsegment mean ${f(res.segments[k])} (rest ${f(res.segments_rest[k])})` + (pinned ? ` (pinned ${f(pinned.segments[k])})` : ""); }});
+
+  const a = res.axes[$("axis").value];
+  legend("leg2", [["vehicle (scaled reference)", "--s2"], ["simulator", "--s1"]]);
+  chart($("c2a"), {x: res.t, height: 200, segments: M.segments, ymin: "data", xlabel: "Time (s)", ylabel: "perceived (thresholds)",
+    series: [{y: a.vehicle, color: "--s2"}, {y: a.sim, color: "--s1"}],
+    tip: i => `${res.t[i].toFixed(1)} s  ${M.segments[segAt(res.t[i])].label}\nvehicle   ${f(a.vehicle[i])}\nsimulator ${f(a.sim[i])}`});
+  legend("leg3", [...(a.tripod ? [["tripod (floor frame)", "--s1"]] : []), ["hexapod", "--s3"]]);
+  chart($("c2b"), {x: res.t, height: 180, segments: M.segments, ymin: -105, ymax: 105, xlabel: "Time (s)", ylabel: "position (% of stroke)",
+    series: [...(a.tripod ? [{y: a.tripod, color: "--s1"}] : []), {y: a.hexapod, color: "--s3"}],
+    tip: i => `${res.t[i].toFixed(1)} s` + (a.tripod ? `\ntripod  ${f(a.tripod[i])} %` : "") + `\nhexapod ${f(a.hexapod[i])} %`});
+  drawSweep();
+}
+
+function drawSweep() {
+  if (!sweep) return;
+  const p = M.params.find(p => p.key === sweep.key), x = sweep.rows.map(r => r.x), y = sweep.rows.map(r => r.pmi);
+  if (y.every(v => v === null)) { $("c3").innerHTML = ""; return; }
+  chart($("c3"), {x, height: 200, ymin: "data", minSpan: 1, marker: values[sweep.key], xlabel: `${p.label} (vertical line = current value)`, ylabel: "lap-mean PMI",
+    series: [{y, color: "--s1"}], tip: i => `${p.label} = ${+x[i].toFixed(3)}\nPMI ${f(y[i])}\nworst end-stop time ${sweep.rows[i].stop === null ? "-" : sweep.rows[i].stop.toFixed(0) + " %"}`});
+}
+
+async function runSweep() {
+  const mine = ++sweepSeq;
+  try { const j = await post("/sweep", {values, key: $("sweepkey").value}); if (mine === sweepSeq) { sweep = j; drawSweep(); } }
+  catch (e) { $("msg").textContent = e.message; }
+}
+async function run() {
+  const mine = ++seq;
+  try {
+    const j = await post("/run", {values});
+    if (mine !== seq) return;
+    res = j; $("msg").textContent = ""; draw(); runSweep();
+  } catch (e) { if (mine === seq) $("msg").textContent = "Not applied (plots show the last valid setting): " + e.message; }
+}
+const schedule = () => { clearTimeout(timer); timer = setTimeout(run, 150); };
+
+function build() {
+  const box = $("params"); box.innerHTML = ""; let group = "";
+  const needs = {"washout.zeta": "washout.centring", "soft_scaling.knee_mps2": "soft_scaling.enabled"};
+  const grey = () => box.querySelectorAll("[data-needs]").forEach(d => { const on = values[d.dataset.needs]; d.style.opacity = on ? 1 : .4; d.querySelectorAll("input").forEach(i => i.disabled = !on); });
+  M.params.forEach(p => {
+    if (p.group !== group) { group = p.group; box.insertAdjacentHTML("beforeend", `<h2>${group}</h2>`); }
+    const d = document.createElement("div"); d.className = "p"; box.appendChild(d);
+    if (needs[p.key]) d.dataset.needs = needs[p.key];
+    const mark = () => d.classList.toggle("changed", values[p.key] !== M.defaults[p.key]);
+    if (p.toggle) {
+      d.innerHTML = `<label><span>${p.label}</span><input type="checkbox"></label><div class="muted">${p.text}</div>`;
+      const c = d.querySelector("input"); c.checked = values[p.key];
+      c.onchange = () => { values[p.key] = c.checked; mark(); grey(); schedule(); };
+    } else {
+      d.innerHTML = `<label><span>${p.label}</span><input type="number" min="${p.min}" max="${p.max}" step="${p.step}"></label>
+        <input type="range" min="${p.min}" max="${p.max}" step="${p.step}"><div class="muted">${p.text}</div>`;
+      const [n, r] = d.querySelectorAll("input"); n.value = r.value = values[p.key];
+      const set = v => { values[p.key] = v; mark(); $("sweepkey").value = p.key; schedule(); };
+      r.oninput = () => { n.value = r.value; set(+r.value); };
+      n.onchange = () => { const v = Math.min(p.max, Math.max(p.min, +n.value)); n.value = r.value = v; set(v); };
+    }
+    mark();
+  });
+  grey();
+}
+(async () => {
+  M = await (await fetch("/meta")).json();
+  values = {...M.defaults};
+  $("where").textContent = `${M.circuit}, ${M.platform}. Reference scale fixed at ${M.reference.translational.join("/")} (translation); tilt rate fixed at 3 deg/s. Starts with centring and soft scaling on. Saves to config/${M.save_name}.`;
+  $("sweepkey").innerHTML = M.params.filter(p => !p.toggle).map(p => `<option value="${p.key}">${p.label}</option>`).join("");
+  build(); run();
+  $("sweepkey").onchange = runSweep;
+  $("axis").onchange = draw;
+  $("reset").onclick = () => { values = {...M.defaults}; build(); run(); };
+  $("pin").onclick = () => { pinned = res; $("pinned").textContent = `Pinned: PMI ${f(res.mean)}`; draw(); };
+  $("save").onclick = async () => { try { const j = await post("/save", {values}); $("msg").textContent = "Saved to " + j.saved; } catch (e) { $("msg").textContent = e.message; } };
+  addEventListener("resize", draw);
+})();
+</script>
+</body>
+</html>

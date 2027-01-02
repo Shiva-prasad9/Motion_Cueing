@@ -15,7 +15,7 @@ root = Path(__file__).resolve().parents[1]
 stem = sys.argv[1] if len(sys.argv) > 1 else "synthetic_truth_flat"
 kf_lap = float(sys.argv[2]) if len(sys.argv) > 2 else 0.2
 out_dir = root / "docs" / "figures"
-lim = load_platform()
+lim = load_platform(path=Path(__file__).resolve().parents[1] / "config" / "platform.generic.yaml")
 S_comb = np.array([lim.tripod[0].stroke + lim.hexapod[0].stroke, lim.tripod[1].stroke + lim.hexapod[1].stroke])
 K = dict(inp="#222222", plat="#d62728", felt="#2ca02c", tri="#8c8c8c", hexa="#ff7f0e", lim="#888888")
 

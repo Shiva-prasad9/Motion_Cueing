@@ -147,7 +147,7 @@ Independent third-order high-passes at the crossovers add about 100 degrees of p
 
 ### 12.1 Decisions of 2026-01-01
 * **Reference policy (user):** the Ellensohn thesis is the primary reference and the starting point for structure and values, not the only allowed source. Our own corrections and modifications are welcome; each must be labelled *ours* in code, config and results, so what is from the thesis and what was added stays visible.
-* **Classical baseline = thesis structure:** complementary first-order frequency divider, second-order washout (`config/washout.yaml`). The earlier independent third-order variant remains available (`complementary: false`, `order: 3`).
+* **Classical baseline = thesis structure:** complementary first-order frequency divider, second-order washout (`config/washout.yaml`). Correction 2027-01-02: one part differs from the thesis and is *ours*: tilt uses its own gain on the raw force, while the thesis feeds tilt from the scaled low-pass signal (eq. 3.9/3.10). With k_tilt below k_f part of the low band is dropped. The earlier independent third-order variant remains available (`complementary: false`, `order: 3`).
 * **Error reference = scaled vehicle motion** (`reference_scaled: true`, *ours*): the vehicle motion is scaled by the washout's own k_f, k_w before comparison, so the metric reflects the filter's fidelity and not the fixed gap between F1 forces and platform capability.
 * **Result with these settings** (Interlagos, generic platform, k_f 0.3): lap-mean PMI 23.86 against 23.79 for a platform at rest (independent third-order variant: 24.6 against 23.8). The baseline is therefore at parity with no motion on this lap; it improves on the sinusoid test from 0.3 Hz upward (section 12) but cannot help where the lap's demand sits (0.1-0.5 Hz, 3-4 g). Segments where it is clearly better than at rest: opening straight (6.2 against 7.7), Turn 5 (31.0 against 34.0). Worse: straight 3 (10.9 against 7.6, washout return motion).
 * **Improvement ladder proposed for the progressive graph** (every step switchable, same metric, same lap): 1 classical, fixed neutral values (thesis structure); 2 + centring term (*ours*: position and velocity feedback, so the platform always returns after saturation); 3 + amplitude-dependent soft scaling before the divider (*ours*); 4 + offline-tuned parameters with a cost function (thesis eq. 5.37 style: perceived error plus workspace terms); 5 adaptive. Steps 2-4 are ordered by effort; the order can change if a step turns out to matter more.
@@ -164,3 +164,22 @@ Switch `soft_scaling.enabled` (default off). Horizontal demand before the divide
 Interlagos, generic platform, centring on, step 2 -> step 3: lap-mean PMI 23.21 -> 22.06 (platform at rest 23.79), rms 28.35 -> 27.06; time within 5 % of the stop: tripod x/y 34/34 -> 3/17 %, hexapod x/y 16/28 -> 0/2 %.
 
 **Read with care:** with the horizontal translation removed altogether (A = 0.001: only tilt, heave and rotation move) PMI is 22.02, rms 26.70. A sweep of A from 0.25 to 5 never beats that by more than 0.03. So step 3 lowers PMI by moving less; on this lap and metric the horizontal translation adds no measurable benefit. This must be understood before step 4, because a cost function built on this error would tend to switch the translation off. One lap only.
+
+### 12.4 Why horizontal translation does not lower PMI (analysis, 2027-01-02)
+`scripts/translation_analysis.py`, Interlagos, generic platform. "Need" = what tilt leaves uncovered of the scaled vehicle signal (perceived, threshold units); "given" = what translation adds.
+
+1. **Limiters add false cues.** With platform limits (step 2) given and need are uncorrelated or opposed in almost every band, and above 1 Hz the platform adds 2.2 (surge) / 3.5 (sway) thresholds rms where 0.1 / 1.0 is needed. Freeing only the translation limits brings this to 0.1 / 0.9 with correlation +0.7 / +0.85. Soft scaling reduces it but does not remove it.
+2. **The hexapod path is in antiphase below 0.5 Hz even without limits** (correlation -0.6 to -0.8 between 0.1 and 0.5 Hz): first-order divider high-pass at 0.7 Hz (76 deg lead at 0.17 Hz) plus second-order washout at 0.25 Hz (119 deg) is about 195 deg. The tripod path without limits is in phase above 0.25 Hz (correlation about 0.9).
+3. **The metric has little room for translation.** A perfect horizontal platform above 0.25 Hz would give PMI 21.44 against 22.02 with none (above 0.5 Hz: 21.78). The error is dominated by content below 0.25 Hz (sustained cornering, which the tilt gain 0.07 cannot cover for a reference scaled by 0.3) and by yaw rate.
+
+Consequence for step 4: with `reference_scaled`, k_f also scales the reference, so an optimiser tuning k_f against this error would be rewarded for shrinking it. The reference scale must be fixed separately from the tuned parameters. The band split is an FFT of one non-periodic lap: read it as indicative.
+
+### 12.5 Corrections before hand tuning (independent review, 2027-01-02)
+* **Fixed reference scale** (`reference_scale` in `config/perception.yaml`): before, the reference followed k_f / k_w, so lowering a gain always looked better. Results at the default gains are unchanged.
+* Yaw frequency split is now complementary like the translation split (it cancelled at the crossover for divider order >= 2). No change at order 1.
+* Washout order below 2 is rejected. End-stop braking strength is configurable (`limit_brake_fraction`, default 0.9 as before); on this lap it changes PMI by about 0.02.
+* Plot scripts now always use the generic platform file for published figures.
+* **Known limits, not fixed:** yaw follows the vehicle poorly (correlation -0.14, error above platform at rest); tilt-rate limiter active 61 % (roll) / 53 % (pitch) of the lap; the washout filters start from rest while the vehicle starts mid-motion, so the first seconds flatter the result; lap-mean PMI is nearly flat against most parameters.
+* **Correction to 12.2:** Monza and Spa are not fully untouched test circuits: the crossover and washout values of section 4c came from the median demand of all three circuits (with the earlier third-order divider). State this beside any test result.
+
+**Tuning tool:** `python scripts/tune_ui.py` (local web page). Saves to `config/washout.tuned.yaml`.

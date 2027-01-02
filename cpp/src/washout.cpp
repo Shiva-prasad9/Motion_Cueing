@@ -15,9 +15,9 @@ std::array<double, 2> ClassicalWashout::rotate_z(double x, double y, double psi)
 
 bool ClassicalWashout::Axis::step(double a, const AxisLimit& lim, double dt) {
   // Limit the acceleration so that acceleration, velocity AND position limits all hold without impulses:
-  // the velocity may never exceed what can still be braked to rest within the remaining stroke at 90 % of
+  // the velocity may never exceed what can still be braked to rest within the remaining stroke at `brake` x
   // the acceleration limit (braking-distance limiter). A hard position clamp remains only as a last-resort guard.
-  const double A = lim.acc, V = lim.vel, S = lim.stroke, Ab = 0.9 * A;
+  const double A = lim.acc, V = lim.vel, S = lim.stroke, Ab = brake * A;
   // room left after the worst-case displacement of this step (velocity may still grow by A*dt), minus the
   // discrete-time stopping correction
   const double step_pos = (std::max(v, 0.0) + A * dt) * dt, step_neg = (std::max(-v, 0.0) + A * dt) * dt;
@@ -61,6 +61,8 @@ ClassicalWashout::ClassicalWashout(const WashoutConfig& c, const PlatformLimits&
   if (c.centring && c.washout_order != 2) throw std::invalid_argument("centring needs washout_order 2");
   if (c.centring && c.wo_zeta <= 0) throw std::invalid_argument("centring needs a positive damping ratio");
   if (c.soft_scaling && !(c.soft_knee > 0)) throw std::invalid_argument("soft scaling needs a positive knee");
+  if (!(c.limit_brake_fraction > 0 && c.limit_brake_fraction <= 0.9)) throw std::invalid_argument("brake fraction must be in (0, 0.9]");
+  if (c.washout_order < 2) throw std::invalid_argument("washout order must be at least 2, or the platform does not return to centre");
   const double fs = c.fs_hz;
   const int n = c.divider_order, w = c.washout_order;
   const double f_hp = c.tripod_enabled ? c.f_high_hz : c.f_low_hz;   // hexapod-only: hexapod takes all above f_low
@@ -79,6 +81,11 @@ ClassicalWashout::ClassicalWashout(const WashoutConfig& c, const PlatformLimits&
   }
   yaw_lp_ = Butterworth(FilterType::LowPass, n, c.f_yaw_hz, fs);
   yaw_hp_ = Butterworth(FilterType::HighPass, n, c.f_yaw_hz, fs);
+  set_brake();
+}
+
+void ClassicalWashout::set_brake() {
+  for (auto* a : {&tri_[0], &tri_[1], &hex_[0], &hex_[1], &hex_[2], &yaw_c_[0], &yaw_c_[1]}) a->brake = cfg_.limit_brake_fraction;
 }
 
 void ClassicalWashout::reset() {
@@ -90,6 +97,7 @@ void ClassicalWashout::reset() {
   for (int i = 0; i < 2; ++i) { yaw_c_[i] = {}; yaw_in_prev_[i] = 0.0; }
   tilt_roll_ = tilt_pitch_ = out_roll_ = out_pitch_ = 0.0;
   info_ = {};
+  set_brake();
 }
 
 CueCommand ClassicalWashout::step(const CueInput& in, double dt) {
@@ -181,7 +189,8 @@ CueCommand ClassicalWashout::step(const CueInput& in, double dt) {
   {
     const double in_yaw = cfg_.centring ? w[2] : wr[2];
     const double lo = cfg_.tripod_enabled ? yaw_lp_.process(in_yaw) : 0.0;
-    const double hi = cfg_.tripod_enabled ? yaw_hp_.process(in_yaw) : in_yaw;
+    const double hp = yaw_hp_.process(in_yaw);
+    const double hi = !cfg_.tripod_enabled ? in_yaw : (cfg_.complementary ? in_yaw - lo : hp);
     if (cfg_.centring) {
       const double rate[2] = {lo, hi};
       const AxisLimit* lim[2] = {&lim_.tripod[2], &lim_.hexapod[5]};
