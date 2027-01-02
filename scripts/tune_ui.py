@@ -25,7 +25,7 @@ from mcue.segments import segment_lap
 
 ROOT = Path(__file__).resolve().parents[1]
 PAGE = Path(__file__).with_suffix(".html")
-STEP = 10      # plot every 10th sample (10 Hz); all numbers are computed at full rate
+STEP = 4       # plot every 4th sample (25 Hz); all numbers are computed at full rate
 
 
 def P(path, group, label, lo, hi, step, text, index=None):
@@ -68,14 +68,29 @@ class App:
         self.lim = load_platform(path=ROOT / "config" / self.platform_name)
         self.limits = limit_array(self.lim)
         self.pcfg = load_perception_config()
-        self.base = yaml.safe_load((ROOT / "config" / "washout.yaml").read_text())
-        # tuning starts with both stroke protections on (ladder step 3); they can be switched off in the page
-        self.base["washout"]["centring"] = True
-        self.base["soft_scaling"]["enabled"] = True
+        # factory = washout.yaml with both stroke protections on (ladder step 3); base = the saved values if there are any
+        self.factory = yaml.safe_load((ROOT / "config" / "washout.yaml").read_text())
+        self.factory["washout"]["centring"] = True
+        self.factory["soft_scaling"]["enabled"] = True
+        saved = self.save_path()
+        self.base = yaml.safe_load(saved.read_text()) if saved.exists() else self.factory
+        self.loaded_from = saved.name if saved.exists() else "washout.yaml"
         self.segments = segment_lap(self.mi)
         th = self.pcfg["thresholds"]
         self.thr = np.array([th["translational_mps2"]] * 3 + [np.radians(th["rotational_dps"])] * 3)
-        self.rest = incongruence(self.mi, None, self.pcfg)
+        self.rest_cache = {}
+
+    def target(self, values: dict) -> float:
+        """Share of the car's forces the simulator is asked to reproduce (the PMI reference scale)."""
+        t = float(values.get("target_scale", self.base.get("target_scale", self.pcfg["reference_scale"]["translational"][0])))
+        if not 0.0 < t <= 1.0:
+            raise ValueError("target scale must be in (0, 1]")
+        return t
+
+    def rest(self, target: float) -> dict:
+        if target not in self.rest_cache:
+            self.rest_cache[target] = incongruence(self.mi, None, self.pcfg, [target] * 3)
+        return self.rest_cache[target]
 
     def config_dict(self, values: dict) -> dict:
         d = copy.deepcopy(self.base)
@@ -92,18 +107,20 @@ class App:
                 node[p["path"][-1]][p["index"]] = v
         return d
 
-    def defaults(self) -> dict:
-        out = {}
+    def defaults(self, source: dict | None = None) -> dict:
+        out = {"target_scale": self.target({})}
+        if source is not None:
+            out["target_scale"] = self.pcfg["reference_scale"]["translational"][0]
         for p in PARAMS:
-            node = self.base
+            node = self.base if source is None else source
             for k in p["path"]:
                 node = node[k]
             out[p["key"]] = node if p["index"] is None else node[p["index"]]
         return out
 
-    def score(self, d: dict):
+    def score(self, d: dict, target: float | None = None):
         out = run_washout(self.mi, washout_config_from_dict(d), self.lim)
-        return out, incongruence(self.mi, out, self.pcfg)
+        return out, incongruence(self.mi, out, self.pcfg, None if target is None else [target] * 3)
 
     def stops(self, out) -> list[float]:
         """Percent of the lap within 5 % of the end stop, for tripod x, y and hexapod x, y, z."""
@@ -112,25 +129,29 @@ class App:
 
     def meta(self) -> dict:
         return dict(circuit=self.circuit, platform=self.platform_name, params=PARAMS, defaults=self.defaults(),
+                    factory=self.defaults(self.factory), loaded_from=self.loaded_from,
                     segments=[dict(t0=s.t0, t1=s.t1, label=s.label) for s in self.segments],
-                    save_name=self.save_path().name, reference=self.pcfg["reference_scale"])
+                    save_name=self.save_path().name,
+                    # stroke of the nine platform axes (AXES order), metres or degrees, for the limit lines
+                    strokes=[float(np.degrees(v)) if i in (2, 6, 7, 8) else float(v) for i, v in enumerate(self.limits[:, 0])])
 
     def run(self, values: dict) -> dict:
-        d = self.config_dict(values)
-        out, r = self.score(d)
+        d, target = self.config_dict(values), self.target(values)
+        rest = self.rest(target)
+        out, r = self.score(d, target)
         still = copy.deepcopy(d)
         still["soft_scaling"] = {"enabled": True, "knee_mps2": 1e-6}     # horizontal translation switched off
-        _, no_trans = self.score(still)
+        _, no_trans = self.score(still, target)
         pos = np.column_stack([out["tripod"], out["hexapod"]]) / self.limits[:, 0] * 100
         cut = lambda x: np.round(x[::STEP], 3).tolist()
         seg_mean = [float(r["pmi"][(r["t"] >= s.t0) & (r["t"] < s.t1)].mean()) for s in self.segments]
-        seg_rest = [float(self.rest["pmi"][(r["t"] >= s.t0) & (r["t"] < s.t1)].mean()) for s in self.segments]
+        seg_rest = [float(rest["pmi"][(r["t"] >= s.t0) & (r["t"] < s.t1)].mean()) for s in self.segments]
         table = []
         for i, name in enumerate(("surge", "sway", "heave", "roll", "pitch", "yaw")):
             v, s = r["perceived_vehicle"][:, i], r["perceived_sim"][:, i]
             corr = float(np.corrcoef(v, s)[0, 1]) if v.std() > 1e-9 and s.std() > 1e-9 else None
             table.append(dict(axis=name, err=float(np.abs(r["e"][:, i]).mean()),
-                              rest=float(np.abs(self.rest["e"][:, i]).mean()), corr=corr))
+                              rest=float(np.abs(rest["e"][:, i]).mean()), corr=corr))
         tilt = dict(rate=[float(100 * x) for x in out["tilt_rate_limited"].mean(axis=0)],
                     angle=[float(100 * x) for x in out["saturated"][:, 6:8].mean(axis=0)])
         axes = {}
@@ -140,8 +161,8 @@ class App:
             axes[name] = dict(vehicle=cut(r["perceived_vehicle"][:, col] / self.thr[col] - (9.80665 / self.thr[col] if col == 2 else 0) * self.pcfg["vestibular"]["oto_kappa"]),
                               sim=cut(r["perceived_sim"][:, col] / self.thr[col] - (9.80665 / self.thr[col] if col == 2 else 0) * self.pcfg["vestibular"]["oto_kappa"]),
                               tripod=None if cols[0] is None else cut(pos[:, cols[0]]), hexapod=cut(pos[:, cols[1]]))
-        return dict(t=cut(r["t"]), pmi=cut(r["pmi_smooth"]), rest=cut(self.rest["pmi_smooth"]),
-                    mean=r["mean"], rms=r["rms"], rest_mean=self.rest["mean"], no_trans_mean=no_trans["mean"],
+        return dict(t=cut(r["t"]), pmi=cut(r["pmi_smooth"]), rest=cut(rest["pmi_smooth"]),
+                    mean=r["mean"], rms=r["rms"], rest_mean=rest["mean"], no_trans_mean=no_trans["mean"],
                     segments=seg_mean, segments_rest=seg_rest, stops=self.stops(out), axes=axes, table=table, tilt=tilt)
 
     def sweep(self, values: dict, key: str) -> dict:
@@ -150,7 +171,7 @@ class App:
         rows = []
         for x in xs:
             try:
-                out, r = self.score(self.config_dict({**values, key: float(x)}))
+                out, r = self.score(self.config_dict({**values, key: float(x)}), self.target(values))
                 rows.append(dict(x=float(x), pmi=r["mean"], stop=max(self.stops(out))))
             except ValueError:      # combination not allowed (e.g. lower crossover above upper)
                 rows.append(dict(x=float(x), pmi=None, stop=None))
@@ -160,11 +181,13 @@ class App:
         return ROOT / "config" / ("washout.local.yaml" if self.local else "washout.tuned.yaml")
 
     def save(self, values: dict) -> dict:
-        d = self.config_dict(values)
-        _, r = self.score(d)
+        d, target = self.config_dict(values), self.target(values)
+        d["target_scale"] = target
+        _, r = self.score(d, target)
         head = (f"# Hand-tuned classical washout, saved {date.today()} by scripts/tune_ui.py\n"
-                f"# circuit {self.circuit}, {self.platform_name}, tilt rate {d['tilt_rate_max_dps']} deg/s: lap-mean PMI {r['mean']:.2f} (platform at rest {self.rest['mean']:.2f})\n")
+                f"# circuit {self.circuit}, {self.platform_name}, tilt rate {d['tilt_rate_max_dps']} deg/s: lap-mean PMI {r['mean']:.2f} (platform at rest {self.rest(target)['mean']:.2f}), target scale {target}\n")
         self.save_path().write_text(head + yaml.safe_dump(d, sort_keys=False))
+        self.base, self.loaded_from = d, self.save_path().name
         return dict(saved=str(self.save_path().relative_to(ROOT)))
 
 

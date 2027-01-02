@@ -7,17 +7,23 @@
 :root{--bg:#fff;--ink:#191919;--ink2:#666;--grid:#e7e7e7;--s1:#257de0;--s2:#f47230;--s3:#00b894;--warn:#dc3c3d}
 @media (prefers-color-scheme:dark){:root{--bg:#191919;--ink:#efefef;--ink2:#9c9c9c;--grid:#333;--s1:#338ced;--s2:#e76624;--s3:#00a888;--warn:#eb6263}}
 *{box-sizing:border-box}
-body{margin:0;font:13px/1.4 system-ui,sans-serif;background:var(--bg);color:var(--ink);display:grid;grid-template-columns:340px 1fr;height:100vh}
+body{margin:0;font:13px/1.4 system-ui,sans-serif;background:var(--bg);color:var(--ink);display:grid;grid-template-columns:300px minmax(0,1fr);height:100vh;overflow:hidden}
 aside{overflow:auto;border-right:1px solid var(--grid);padding:12px}
-main{overflow:auto;padding:12px 16px}
-h1{font-size:15px;margin:0 0 4px}h2{font-size:13px;margin:16px 0 4px}h3{font-size:13px;margin:18px 0 4px}
+main{overflow:auto;padding:8px 16px;min-width:0}
+h1{font-size:15px;margin:0 0 4px}h2{font-size:13px;margin:16px 0 4px}h3{font-size:13px;margin:4px 0 0}
+.bar{display:flex;flex-wrap:wrap;gap:8px 18px;align-items:center}
+.head{display:flex;flex-wrap:wrap;gap:2px 18px;align-items:baseline}
+.bottom{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:18px}
+#c1,#c2a,#c2b{cursor:grab;touch-action:none;user-select:none}
+body.panning,body.panning svg{cursor:grabbing}
+#now{font-variant-numeric:tabular-nums;min-height:18px}
 .muted{color:var(--ink2);font-size:12px}
 .p{margin:10px 0}.p label{display:flex;justify-content:space-between;gap:8px;font-weight:600}
 .p input[type=range]{width:100%;accent-color:var(--s1)}
 .p input[type=number]{width:76px;background:var(--bg);color:var(--ink);border:1px solid var(--grid);border-radius:4px}
 .p.changed label span:first-child::after{content:" •";color:var(--s2)}
 button,select{background:var(--bg);color:var(--ink);border:1px solid var(--ink2);border-radius:4px;padding:3px 9px;font:inherit;cursor:pointer}
-.tiles{display:flex;flex-wrap:wrap;gap:22px}.tile b{display:block;font-size:22px}
+.tiles{display:flex;flex-wrap:wrap;gap:22px}.tile b{display:block;font-size:20px;line-height:1.2;font-variant-numeric:tabular-nums}
 .legend span{margin-right:14px;white-space:nowrap}.legend i{display:inline-block;width:14px;height:3px;margin-right:5px;vertical-align:middle}
 svg{display:block;width:100%;overflow:visible}svg text{fill:var(--ink2);font-size:11px}
 #tip{position:fixed;display:none;pointer-events:none;background:var(--bg);border:1px solid var(--ink2);border-radius:4px;padding:6px 8px;font-size:12px;white-space:pre}
@@ -29,26 +35,39 @@ table{border-collapse:collapse;font-size:12px}td,th{padding:1px 12px 1px 0;text-
 <aside>
   <h1>Classical washout parameters</h1>
   <div class="muted" id="where"></div>
-  <p><button id="reset">Reset to file</button> <button id="save">Save values</button></p>
+  <p><button id="save">Save values</button> <button id="reset">Back to saved</button> <button id="factory">Defaults</button></p>
+  <div class="p"><label><span>Target scale</span><select id="target"></select></label>
+    <div class="muted">Share of the car's forces the simulator is asked to reproduce. Choosing one also sets the surge, sway and heave gains to it. PMI values at different targets cannot be compared.</div></div>
   <div id="params"></div>
 </aside>
 <main>
   <div class="tiles" id="tiles"></div>
-  <div id="msg"></div>
-  <table id="table"></table>
-  <p><button id="pin">Pin current as comparison</button> <span class="muted" id="pinned">Nothing pinned.</span></p>
+  <div class="bar">
+    <button id="play">&#9654; Play lap</button>
+    <select id="speed"><option value="1">1x</option><option value="2">2x</option><option value="4">4x</option><option value="0.5">0.5x</option></select>
+    <button id="zin" title="Zoom in">&#65291;</button><button id="zout" title="Zoom out">&#65293;</button><button id="zfull">Full lap</button>
+    <select id="goto" title="Zoom to a turn or straight"></select>
+    <button id="pin">Pin current as comparison</button> <button id="unpin">Unpin</button>
+    <span class="muted" id="pinned"></span><span id="msg"></span>
+  </div>
+  <div class="muted">Mouse on plot 1 or 2: <b>scroll</b> to zoom at the pointer, <b>drag</b> to move along the lap, <b>double-click</b> for the full lap.</div>
+  <div id="now" class="muted"></div>
 
-  <h3>1. Whole lap: perceived motion incongruence (lower is better)</h3>
-  <div class="legend" id="leg1"></div><svg id="c1"></svg>
+  <div class="head"><h3>1. Whole lap: perceived motion incongruence (lower is better)</h3><span class="legend" id="leg1"></span></div>
+  <svg id="c1"></svg>
 
-  <h3>2. What the driver perceives and what the platforms do: <select id="axis">
+  <div class="head"><h3>2. Driver perception and platform travel: <select id="axis">
     <option>sway</option><option>surge</option><option>heave</option><option>yaw</option><option>roll</option><option>pitch</option></select></h3>
-  <div class="legend" id="leg2"></div><svg id="c2a"></svg>
+    <span class="legend" id="leg2"></span><label class="muted"><input type="checkbox" id="zoom"> zoom to simulator</label></div>
+  <svg id="c2a"></svg>
+  <div class="muted" id="axisnote"></div>
   <div class="legend" id="leg3"></div><svg id="c2b"></svg>
 
-  <h3>3. Lap-mean PMI against one parameter: <select id="sweepkey"></select></h3>
-  <div class="muted">Every other value stays as set. Moving a slider selects it here. The axis always spans at least 1 PMI, so a flat line means the parameter hardly matters.</div>
-  <svg id="c3"></svg>
+  <div class="bottom">
+    <div><h3>3. PMI against <select id="sweepkey"></select></h3><svg id="c3"></svg>
+      <div class="muted">Other values stay as set. The axis spans at least 1 PMI: a flat line means this parameter hardly matters.</div></div>
+    <div><table id="table"></table></div>
+  </div>
 
   <p class="muted">PMI is a model prediction in multiples of the perception threshold, not a human rating. The lap is reconstructed from
   OpenF1: no content above about 2 Hz, braking peaks about 0.8x, no banking. It supports comparing settings, not claims about what a driver feels.
@@ -58,7 +77,9 @@ table{border-collapse:collapse;font-size:12px}td,th{padding:1px 12px 1px 0;text-
 <script>
 "use strict";
 const $ = id => document.getElementById(id);
-let M, values, res, pinned = null, sweep = null, seq = 0, sweepSeq = 0, timer;
+let M, values, res, shown = null, before = null, pinned = null, sweep = null, sweepSeq = 0, timer, touched = 0, anim;
+let view = null, queued = false, settle;
+let busy = false, dirty = false, playing = false, playT = null, last = 0;
 const post = async (url, body) => {
   const r = await fetch(url, {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify(body)});
   const j = await r.json(); if (!r.ok) throw new Error(j.error); return j;
@@ -71,14 +92,14 @@ function el(tag, attrs = {}, parent, text) {
 }
 const legend = (id, items) => $(id).innerHTML = items.map(([n, c]) => `<span><i style="background:var(${c})"></i>${n}</span>`).join("");
 
-function chart(svg, {x, series, height, ylabel, xlabel, segments, tip, ymin, ymax, marker, top = 8, minSpan = 0}) {
+function chart(svg, {x, series, height, ylabel, xlabel, segments, tip, ymin, ymax, marker, top = 8, minSpan = 0, labels = false, xview, limits}) {
   svg.innerHTML = "";
-  const W = svg.clientWidth || 800, H = height, L = 52, R = 10, B = 30;
+  const W = svg.clientWidth || 800, H = height, L = 52, R = 10, B = xlabel ? 30 : 18;
   svg.setAttribute("viewBox", `0 0 ${W} ${H}`); svg.setAttribute("height", H);
   const all = series.flatMap(s => s.y).filter(v => v !== null);
   let lo = ymin ?? Math.min(0, ...all), hi = ymax ?? Math.max(...all, lo + 1e-6) * 1.08;
   if (ymin === "data") { lo = Math.min(...all); hi = Math.max(...all); const pad = Math.max((hi - lo) * 0.1, (minSpan - (hi - lo)) / 2, 1e-3); lo -= pad; hi += pad; }
-  const x0 = x[0], x1 = x[x.length - 1];
+  const [x0, x1] = xview || [x[0], x[x.length - 1]];
   const X = v => L + (v - x0) / (x1 - x0) * (W - L - R), Y = v => top + (hi - v) / (hi - lo) * (H - top - B);
   const raw = (hi - lo) / 4, mag = 10 ** Math.floor(Math.log10(raw)), step = [1, 2, 5, 10].map(m => m * mag).find(s => s >= raw);
   for (let v = Math.ceil(lo / step) * step; v <= hi; v += step) {
@@ -86,24 +107,38 @@ function chart(svg, {x, series, height, ylabel, xlabel, segments, tip, ymin, yma
     el("text", {x: L - 6, y: Y(v) + 4, "text-anchor": "end"}, svg, +v.toFixed(3));
   }
   const rx = (x1 - x0) / 8, mx = 10 ** Math.floor(Math.log10(rx)), sx = [1, 2, 5, 10].map(m => m * mx).find(s => s >= rx);
-  for (let v = Math.ceil(x0 / sx) * sx; v <= x1 + 1e-9; v += sx) el("text", {x: X(v), y: H - 16, "text-anchor": "middle"}, svg, +v.toFixed(3));
+  for (let v = Math.ceil(x0 / sx) * sx; v <= x1 + 1e-9; v += sx) el("text", {x: X(v), y: H - (xlabel ? 16 : 4), "text-anchor": "middle"}, svg, +v.toFixed(3));
   el("text", {x: (L + W) / 2, y: H - 2, "text-anchor": "middle"}, svg, xlabel);
   el("text", {transform: `translate(11,${(top + H - B) / 2}) rotate(-90)`, "text-anchor": "middle"}, svg, ylabel);
-  (segments || []).forEach(s => {
-    el("line", {x1: X(s.t0), x2: X(s.t0), y1: 2, y2: H - B, stroke: "var(--ink2)", "stroke-dasharray": "3 3", opacity: .5}, svg);
-    if (top > 40) el("text", {transform: `translate(${X((s.t0 + s.t1) / 2) + 4},${top - 6}) rotate(-90)`}, svg, s.label);
+  (segments || []).forEach((s, k) => {
+    const a = Math.max(s.t0, x0), b = Math.min(s.t1, x1);
+    if (b <= a) return;
+    if (s.t0 >= x0) el("line", {x1: X(s.t0), x2: X(s.t0), y1: 2, y2: H - B, stroke: "var(--ink2)", "stroke-dasharray": "3 3", opacity: .5}, svg);
+    if (labels) el("text", {x: X((a + b) / 2), y: 10 + 11 * (k % 2), "text-anchor": "middle"}, svg, short(s.label));
   });
+  const clip = el("clipPath", {id: svg.id + "-clip"}, el("defs", {}, svg));
+  el("rect", {x: L, y: top, width: W - L - R, height: H - top - B}, clip);
   series.forEach(s => {
     let d = "", pen = false;
     s.y.forEach((v, i) => { if (v === null) { pen = false; return; } d += `${pen ? "L" : "M"}${X(x[i]).toFixed(1)},${Y(v).toFixed(1)}`; pen = true; });
-    el("path", {d, fill: "none", stroke: `var(${s.color})`, "stroke-width": s.width || 2, "stroke-dasharray": s.dash || "none", "stroke-linejoin": "round"}, svg);
+    el("path", {d, fill: "none", stroke: `var(${s.color})`, "stroke-width": s.width || 2, "stroke-dasharray": s.dash || "none", "stroke-linejoin": "round", opacity: s.opacity || 1, "clip-path": `url(#${svg.id}-clip)`}, svg);
+  });
+  (limits || []).forEach(l => {          // platform end stops
+    el("line", {x1: L, x2: W - R, y1: Y(l.y), y2: Y(l.y), stroke: "var(--warn)", "stroke-width": 1.5, "stroke-dasharray": "6 3"}, svg);
+    el("text", {x: W - R, y: Y(l.y) + (l.y > 0 ? -3 : 12), "text-anchor": "end"}, svg, l.label);
   });
   if (marker !== undefined) el("line", {x1: X(marker), x2: X(marker), y1: top, y2: H - B, stroke: "var(--ink)", "stroke-width": 1.5}, svg);
+  const play = el("line", {y1: top, y2: H - B, stroke: "var(--ink)", "stroke-width": 1.5, opacity: 0}, svg);
+  svg.cursorAt = t => { play.setAttribute("x1", X(t)); play.setAttribute("x2", X(t)); play.setAttribute("opacity", t >= x0 && t <= x1 ? .9 : 0); };
+  svg.timeAt = clientX => { const box = svg.getBoundingClientRect(); return x0 + ((clientX - box.left) * W / box.width - L) / (W - L - R) * (x1 - x0); };
+  svg.plotPx = W - L - R;
   const cross = el("line", {y1: top, y2: H - B, stroke: "var(--ink)", opacity: 0}, svg);
   svg.onmousemove = ev => {
+    if (document.body.classList.contains("panning")) return;
     const box = svg.getBoundingClientRect(), px = (ev.clientX - box.left) * W / box.width;
     const t = x0 + (px - L) / (W - L - R) * (x1 - x0);
     let i = 0; x.forEach((v, k) => { if (Math.abs(v - t) < Math.abs(x[i] - t)) i = k; });
+    if (x[i] < x0 || x[i] > x1) return;
     cross.setAttribute("x1", X(x[i])); cross.setAttribute("x2", X(x[i])); cross.setAttribute("opacity", .4);
     $("tip").textContent = tip(i); $("tip").style.display = "block";
     $("tip").style.left = Math.min(ev.clientX + 12, innerWidth - 260) + "px"; $("tip").style.top = ev.clientY + 12 + "px";
@@ -113,43 +148,132 @@ function chart(svg, {x, series, height, ylabel, xlabel, segments, tip, ymin, yma
 const f = v => v === null ? "-" : v.toFixed(2);
 const segAt = t => { let k = M.segments.findIndex(s => t >= s.t0 && t < s.t1); return k < 0 ? M.segments.length - 1 : k; };
 
-function draw() {
-  if (!res) return;
-  const delta = pinned ? `${(res.mean - pinned.mean >= 0 ? "+" : "")}${(res.mean - pinned.mean).toFixed(2)} vs pinned` : "lap mean";
+const short = l => l.replace(/Turns? (\d+)(-\d+)?.*/, (m, a, b) => "T" + a + (b || "")).replace("Straight", "Str").replace("Braking", "Brk");
+const nice = (v, step) => Math.ceil(v / step) * step;
+const height = (share, least) => Math.max(least, Math.round(innerHeight * share));
+const lerp = (a, b, k) => Array.isArray(b) ? b.map((v, i) => a[i] + (v - a[i]) * k) : b;
+function blend(a, b, k) {          // curves between two results, for the animation
+  const axes = {};
+  for (const n in b.axes) axes[n] = {vehicle: b.axes[n].vehicle, sim: lerp(a.axes[n].sim, b.axes[n].sim, k),
+    tripod: b.axes[n].tripod && lerp(a.axes[n].tripod, b.axes[n].tripod, k), hexapod: lerp(a.axes[n].hexapod, b.axes[n].hexapod, k)};
+  return {...b, pmi: lerp(a.pmi, b.pmi, k), axes};
+}
+function morphTo(target) {
+  cancelAnimationFrame(anim); clearTimeout(settle);
+  const from = shown || target, start = performance.now();
+  const frame = now => {
+    const k = Math.min(1, Math.max(0, (now - start) / 180));
+    shown = blend(from, target, k); drawPlots();
+    if (k < 1) anim = requestAnimationFrame(frame);
+  };
+  if (from === target) { shown = target; drawPlots(); return; }
+  anim = requestAnimationFrame(frame);
+  // animation frames can stall (hidden or throttled tab): always end on the true curves
+  settle = setTimeout(() => { cancelAnimationFrame(anim); shown = target; drawPlots(); }, 250);
+}
+const reference = () => pinned || before;          // what the current setting is compared with
+const refName = () => pinned ? "pinned" : "before last change";
+
+function drawNumbers() {
+  const ref = reference(), diff = ref && res !== ref ? res.mean - ref.mean : 0;
+  const delta = Math.abs(diff) < 0.005 ? "lap mean" : `${diff > 0 ? "▲ worse " : "▼ better "}${Math.abs(diff).toFixed(2)} vs ${refName()}`;
   const s = res.stops.map(v => v.toFixed(0));
   $("tiles").innerHTML = [["PMI", f(res.mean), delta], ["RMS PMI", f(res.rms), "peaks weigh more"], ["Platform at rest", f(res.rest_mean), "no motion at all"],
-    ["No horizontal translation", f(res.no_trans_mean), "tilt, heave, rotation only"], ["Time near end stop: tripod x/y", `${s[0]} / ${s[1]} %`, `hexapod x/y/z ${s[2]} / ${s[3]} / ${s[4]} %`]]
+    ["No horizontal translation", f(res.no_trans_mean), "tilt, heave, rotation only"], ["Near end stop: tripod x/y", `${s[0]} / ${s[1]} %`, `hexapod x/y/z ${s[2]} / ${s[3]} / ${s[4]} %`]]
     .map(([a, b, c]) => `<div class="tile">${a}<b>${b}</b><span class="muted">${c}</span></div>`).join("");
-
-  $("table").innerHTML = `<tr><th>Axis</th><th>mean error</th><th>at rest</th><th>follows vehicle (correlation)</th></tr>` +
+  $("table").innerHTML = `<tr><th>Axis</th><th>mean error</th><th>at rest</th><th>follows vehicle</th></tr>` +
     res.table.map(r => `<tr><td>${r.axis}</td><td>${f(r.err)}</td><td>${f(r.rest)}</td><td>${f(r.corr)}</td></tr>`).join("") +
-    `<tr><td colspan="4" class="muted">Tilt rate limiter active: roll ${res.tilt.rate[0].toFixed(0)} %, pitch ${res.tilt.rate[1].toFixed(0)} % of the lap. Tilt angle limit: roll ${res.tilt.angle[0].toFixed(0)} %, pitch ${res.tilt.angle[1].toFixed(0)} %. Correlation 1 = same shape, below 0 = opposite direction.</td></tr>`;
+    `<tr><td colspan="4" class="muted">Follows vehicle: correlation, 1 = same shape, below 0 = opposite.<br>Tilt rate limiter active: roll ${res.tilt.rate[0].toFixed(0)} %, pitch ${res.tilt.rate[1].toFixed(0)} %. Tilt angle limit: ${res.tilt.angle[0].toFixed(0)} % / ${res.tilt.angle[1].toFixed(0)} %.</td></tr>`;
+}
 
-  const one = [{y: res.rest, color: "--ink2", width: 1, dash: "4 3"}];
-  if (pinned) one.push({y: pinned.pmi, color: "--s2"});
-  one.push({y: res.pmi, color: "--s1"});
-  legend("leg1", [["current", "--s1"], ...(pinned ? [["pinned", "--s2"]] : []), ["platform at rest (dashed)", "--ink2"]]);
-  chart($("c1"), {x: res.t, series: one, height: 340, top: 140, segments: M.segments, xlabel: "Time (s), 2 s moving average", ylabel: "PMI",
-    tip: i => { const k = segAt(res.t[i]); return `${res.t[i].toFixed(1)} s  ${M.segments[k].label}\ncurrent ${f(res.pmi[i])}` + (pinned ? `\npinned  ${f(pinned.pmi[i])}` : "") +
-      `\nat rest ${f(res.rest[i])}\nsegment mean ${f(res.segments[k])} (rest ${f(res.segments_rest[k])})` + (pinned ? ` (pinned ${f(pinned.segments[k])})` : ""); }});
+function drawPlots() {
+  const r = shown, ref = reference();
+  const old = ref && ref !== res ? ref : null;
+  const xview = view || [r.t[0], r.t[r.t.length - 1]];
+  const seen = y => y.filter((v, i) => r.t[i] >= xview[0] && r.t[i] <= xview[1]);
+  const one = [{y: r.rest, color: "--ink2", width: 1, dash: "4 3"}];
+  if (old) one.push({y: old.pmi, color: "--s2", width: 1.5});
+  one.push({y: r.pmi, color: "--s1"});
+  legend("leg1", [["current", "--s1"], ...(old ? [[refName(), "--s2"]] : []), ["platform at rest (dashed)", "--ink2"]]);
+  chart($("c1"), {x: r.t, series: one, height: height(.23, 150), top: 28, labels: true, segments: M.segments, xview, ymax: nice(1.05 * Math.max(1, ...seen(r.pmi), ...seen(r.rest)), view ? 5 : 20), ylabel: "PMI",
+    tip: i => { const k = segAt(r.t[i]); return `${r.t[i].toFixed(1)} s  ${M.segments[k].label}\ncurrent ${f(r.pmi[i])}` + (old ? `\n${refName()} ${f(old.pmi[i])}` : "") +
+      `\nat rest ${f(r.rest[i])}\nsegment mean ${f(res.segments[k])} (rest ${f(res.segments_rest[k])})` + (old ? ` (${refName()} ${f(old.segments[k])})` : ""); }});
 
-  const a = res.axes[$("axis").value];
-  legend("leg2", [["vehicle (scaled reference)", "--s2"], ["simulator", "--s1"]]);
-  chart($("c2a"), {x: res.t, height: 200, segments: M.segments, ymin: "data", xlabel: "Time (s)", ylabel: "perceived (thresholds)",
-    series: [{y: a.vehicle, color: "--s2"}, {y: a.sim, color: "--s1"}],
-    tip: i => `${res.t[i].toFixed(1)} s  ${M.segments[segAt(res.t[i])].label}\nvehicle   ${f(a.vehicle[i])}\nsimulator ${f(a.sim[i])}`});
-  legend("leg3", [...(a.tripod ? [["tripod (floor frame)", "--s1"]] : []), ["hexapod", "--s3"]]);
-  chart($("c2b"), {x: res.t, height: 180, segments: M.segments, ymin: -105, ymax: 105, xlabel: "Time (s)", ylabel: "position (% of stroke)",
+  $("axisnote").textContent = $("axis").value === "roll" ? "The car's roll rate is zero in this data (flat-track reconstruction, no banking), so any simulator roll counts as error." : "";
+  const n = $("axis").value, a = r.axes[n], o = old && old.axes[n];
+  const zoom = $("zoom").checked;
+  const top = nice(1.15 * Math.max(1, ...seen(a.sim).map(Math.abs), ...(zoom ? [] : seen(a.vehicle).map(Math.abs))), zoom || view ? 5 : 20);
+  legend("leg2", [["vehicle (scaled reference)", "--s2"], ["simulator (thin: " + refName() + ")", "--s1"]]);
+  chart($("c2a"), {xview, x: r.t, height: height(.16, 100), segments: M.segments, ymin: -top, ymax: top, ylabel: "perceived",
+    series: [{y: a.vehicle, color: "--s2", width: 1.5}, ...(o ? [{y: o.sim, color: "--s1", width: 1, opacity: .45}] : []), {y: a.sim, color: "--s1"}],
+    tip: i => `${r.t[i].toFixed(1)} s  ${M.segments[segAt(r.t[i])].label}\nvehicle   ${f(a.vehicle[i])}\nsimulator ${f(a.sim[i])}  (thresholds)`});
+  const [ti, hi] = {surge: [0, 3], sway: [1, 4], heave: [null, 5], roll: [null, 6], pitch: [null, 7], yaw: [2, 8]}[n];
+  const unit = ["roll", "pitch", "yaw"].includes(n) ? "°" : " m";
+  const size = i => `±${M.strokes[i].toFixed(unit === "°" ? 1 : 2)}${unit}`;
+  const stops = `100 % = ${ti === null ? "" : "tripod " + size(ti) + ", "}hexapod ${size(hi)}`;
+  legend("leg3", [...(a.tripod ? [["tripod travel (floor frame)", "--s1"]] : []), ["hexapod travel", "--s3"], ["end stop, both directions (dashed)", "--warn"]]);
+  chart($("c2b"), {xview, x: r.t, height: height(.13, 90), segments: M.segments, ymin: -125, ymax: 125, xlabel: "Time (s)", ylabel: "% of stroke",
+    limits: [{y: 100, label: "+ end stop (" + stops + ")"}, {y: -100, label: "− end stop"}],
     series: [...(a.tripod ? [{y: a.tripod, color: "--s1"}] : []), {y: a.hexapod, color: "--s3"}],
-    tip: i => `${res.t[i].toFixed(1)} s` + (a.tripod ? `\ntripod  ${f(a.tripod[i])} %` : "") + `\nhexapod ${f(a.hexapod[i])} %`});
-  drawSweep();
+    tip: i => `${r.t[i].toFixed(1)} s` + (a.tripod ? `\ntripod  ${f(a.tripod[i])} %` : "") + `\nhexapod ${f(a.hexapod[i])} %`});
+  cursor();
+}
+
+const lapSpan = () => [shown.t[0], shown.t[shown.t.length - 1]];
+function setView(a, b) {                 // visible time window, clamped to the lap; at least 2 s wide
+  const [lo, hi] = lapSpan(), w = Math.max(2, b - a);
+  if (w >= hi - lo) view = null;
+  else { a = Math.min(Math.max(lo, a), hi - w); view = [a, a + w]; }
+  if (!queued) { queued = true; requestAnimationFrame(() => { queued = false; drawPlots(); }); }
+}
+function zoomAt(t, factor) {
+  const [a, b] = view || lapSpan();
+  t = Math.min(b, Math.max(a, t));
+  setView(t - (t - a) * factor, t + (b - t) * factor);
+}
+function attachZoom(svg) {
+  svg.addEventListener("wheel", ev => {
+    ev.preventDefault(); $("tip").style.display = "none";
+    const [a, b] = view || lapSpan(), unit = ev.deltaMode === 1 ? 33 : 1;
+    if (Math.abs(ev.deltaX) > Math.abs(ev.deltaY)) { const d = ev.deltaX * unit * (b - a) / svg.plotPx; setView(a + d, b + d); }
+    else zoomAt(svg.timeAt(ev.clientX), Math.exp(Math.max(-100, Math.min(100, ev.deltaY * unit)) * 0.0025));
+  }, {passive: false});
+  svg.addEventListener("dblclick", () => setView(...lapSpan()));
+  svg.addEventListener("pointerdown", ev => {
+    if (ev.button !== 0) return;
+    ev.preventDefault();
+    const [a, b] = view || lapSpan(), x = ev.clientX, per = (b - a) / svg.plotPx;
+    const move = e => { document.body.classList.add("panning"); $("tip").style.display = "none"; if (view) setView(a - (e.clientX - x) * per, b - (e.clientX - x) * per); };
+    const up = () => { document.body.classList.remove("panning"); removeEventListener("pointermove", move); removeEventListener("pointerup", up); removeEventListener("pointercancel", up); };
+    addEventListener("pointermove", move); addEventListener("pointerup", up); addEventListener("pointercancel", up);
+  });
+}
+
+function cursor() {
+  if (playT === null || !shown) return;
+  ["c1", "c2a", "c2b"].forEach(id => $(id).cursorAt && $(id).cursorAt(playT));
+  const t = shown.t; let i = 0; while (i < t.length - 1 && t[i] < playT) i++;
+  const a = shown.axes[$("axis").value];
+  $("now").textContent = `${playT.toFixed(1)} s · ${M.segments[segAt(playT)].label} · PMI ${f(shown.pmi[i])} · ${$("axis").value}: vehicle ${f(a.vehicle[i])}, simulator ${f(a.sim[i])}` +
+    (a.tripod ? ` · tripod ${a.tripod[i].toFixed(0)} %` : "") + ` · hexapod ${a.hexapod[i].toFixed(0)} %`;
+}
+function tick(now) {
+  if (!playing) return;
+  playT += Math.max(0, now - last) / 1000 * +$("speed").value; last = now;
+  if (playT > shown.t[shown.t.length - 1]) playT = shown.t[0];
+  if (view && (playT < view[0] || playT > view[1])) setView(playT, playT + view[1] - view[0]);     // follow the cursor
+  cursor(); requestAnimationFrame(tick);
+}
+function togglePlay() {
+  playing = !playing; $("play").textContent = playing ? "❚❚ Pause" : "▶ Play lap";
+  if (playing) { if (playT === null) playT = shown.t[0]; last = performance.now(); requestAnimationFrame(tick); }
 }
 
 function drawSweep() {
   if (!sweep) return;
   const p = M.params.find(p => p.key === sweep.key), x = sweep.rows.map(r => r.x), y = sweep.rows.map(r => r.pmi);
   if (y.every(v => v === null)) { $("c3").innerHTML = ""; return; }
-  chart($("c3"), {x, height: 200, ymin: "data", minSpan: 1, marker: values[sweep.key], xlabel: `${p.label} (vertical line = current value)`, ylabel: "lap-mean PMI",
+  chart($("c3"), {x, height: height(.14, 100), ymin: "data", minSpan: 1, marker: values[sweep.key], xlabel: `${p.label} (vertical line = current value)`, ylabel: "lap-mean PMI",
     series: [{y, color: "--s1"}], tip: i => `${p.label} = ${+x[i].toFixed(3)}\nPMI ${f(y[i])}\nworst end-stop time ${sweep.rows[i].stop === null ? "-" : sweep.rows[i].stop.toFixed(0) + " %"}`});
 }
 
@@ -159,14 +283,23 @@ async function runSweep() {
   catch (e) { $("msg").textContent = e.message; }
 }
 async function run() {
-  const mine = ++seq;
-  try {
-    const j = await post("/run", {values});
-    if (mine !== seq) return;
-    res = j; $("msg").textContent = ""; draw(); runSweep();
-  } catch (e) { if (mine === seq) $("msg").textContent = "Not applied (plots show the last valid setting): " + e.message; }
+  if (busy) { dirty = true; return; }
+  busy = true;
+  do {
+    dirty = false;
+    try {
+      res = await post("/run", {values}); $("msg").textContent = ""; drawNumbers(); morphTo(res);
+    } catch (e) { $("msg").textContent = "Not applied (plots show the last valid setting): " + e.message; }
+  } while (dirty);
+  busy = false;
 }
-const schedule = () => { clearTimeout(timer); timer = setTimeout(run, 150); };
+function schedule() {
+  if (Date.now() - touched > 1200) before = res;        // a new adjustment starts: keep the old curves as a ghost
+  touched = Date.now();
+  run();
+  clearTimeout(timer); timer = setTimeout(runSweep, 400);
+  drawSweep();                                          // moves the current-value line at once
+}
 
 function build() {
   const box = $("params"); box.innerHTML = ""; let group = "";
@@ -196,15 +329,33 @@ function build() {
 (async () => {
   M = await (await fetch("/meta")).json();
   values = {...M.defaults};
-  $("where").textContent = `${M.circuit}, ${M.platform}. Reference scale fixed at ${M.reference.translational.join("/")} (translation); tilt rate fixed at 3 deg/s. Starts with centring and soft scaling on. Saves to config/${M.save_name}.`;
+  const describe = () => $("where").textContent = `${M.circuit}, ${M.platform}. Loaded from config/${M.loaded_from}; saves to config/${M.save_name}. Tilt rate fixed at 3 deg/s.`;
+  const targets = () => { $("target").innerHTML = [...new Set([0.3, 0.15, 0.1, 0.05, values.target_scale])].sort((a, b) => b - a).map(t => `<option>${t}</option>`).join(""); $("target").value = values.target_scale; };
+  describe(); targets();
   $("sweepkey").innerHTML = M.params.filter(p => !p.toggle).map(p => `<option value="${p.key}">${p.label}</option>`).join("");
-  build(); run();
+  const redraw = () => { if (res) { drawNumbers(); drawPlots(); drawSweep(); } };
+  build(); await run(); runSweep();
   $("sweepkey").onchange = runSweep;
-  $("axis").onchange = draw;
-  $("reset").onclick = () => { values = {...M.defaults}; build(); run(); };
-  $("pin").onclick = () => { pinned = res; $("pinned").textContent = `Pinned: PMI ${f(res.mean)}`; draw(); };
-  $("save").onclick = async () => { try { const j = await post("/save", {values}); $("msg").textContent = "Saved to " + j.saved; } catch (e) { $("msg").textContent = e.message; } };
-  addEventListener("resize", draw);
+  $("axis").onchange = $("zoom").onchange = redraw;
+  $("play").onclick = togglePlay;
+  ["c1", "c2a", "c2b"].forEach(id => attachZoom($(id)));
+  const middle = () => { const [a, b] = view || lapSpan(); return (a + b) / 2; };
+  $("zin").onclick = () => zoomAt(middle(), 0.6);
+  $("zout").onclick = () => zoomAt(middle(), 1 / 0.6);
+  $("zfull").onclick = () => setView(...lapSpan());
+  $("goto").innerHTML = `<option value="">Zoom to…</option>` + M.segments.map((g, k) => `<option value="${k}">${g.label} (${g.t0.toFixed(0)} s)</option>`).join("");
+  $("goto").onchange = () => { const g = M.segments[+$("goto").value]; if ($("goto").value !== "") setView(g.t0 - 1, g.t1 + 1); $("goto").value = ""; };
+  const load = v => {                // replace all values; curves for another target are not comparable, so drop them
+    if (v.target_scale !== values.target_scale) { before = pinned = null; $("pinned").textContent = ""; } else before = res;
+    values = {...v}; touched = Date.now(); targets(); build(); run(); runSweep();
+  };
+  $("reset").onclick = () => load(M.defaults);
+  $("factory").onclick = () => load(M.factory);
+  $("target").onchange = () => { const t = +$("target").value; load({...values, target_scale: t, "scale.translational.0": t, "scale.translational.1": t, "scale.translational.2": t}); };
+  $("pin").onclick = () => { pinned = res; $("pinned").textContent = `Pinned: PMI ${f(res.mean)}`; redraw(); };
+  $("unpin").onclick = () => { pinned = null; $("pinned").textContent = ""; redraw(); };
+  $("save").onclick = async () => { try { const j = await post("/save", {values}); $("msg").textContent = "Saved to " + j.saved; M.defaults = {...values}; M.loaded_from = M.save_name; describe(); build(); } catch (e) { $("msg").textContent = e.message; } };
+  addEventListener("resize", redraw);
 })();
 </script>
 </body>
