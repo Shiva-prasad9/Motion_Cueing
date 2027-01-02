@@ -42,6 +42,7 @@ def load_washout_config(path: Path | None = None, **overrides) -> "_core.Washout
     c.divider_order, c.complementary = dv["order"], dv["complementary"]
     c.f_low_hz, c.f_high_hz, c.f_heave_hz = dv["f_low_hz"], dv["f_high_hz"], dv["f_heave_hz"]
     c.washout_order, c.wo_tripod_hz, c.wo_hexapod_hz, c.wo_rot_hz = wo["order"], wo["tripod_hz"], wo["hexapod_hz"], wo["rotational_hz"]
+    c.centring, c.wo_zeta = wo.get("centring", False), wo.get("zeta", math.sqrt(0.5))
     c.f_yaw_hz = d["yaw_divider_hz"]
     c.k_tilt, c.tilt_soft_limit = d["tilt"]["gain"], d["tilt"]["soft_limit"]
     c.tilt_rate_max = math.radians(d["tilt_rate_max_dps"])

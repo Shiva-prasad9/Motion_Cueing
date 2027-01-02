@@ -14,6 +14,8 @@ washout:
   tripod_hz: 0.06
   hexapod_hz: 0.25
   rotational_hz: 0.3
+  centring: false                    # ours: washout acts on the actual platform state, so it returns to centre after clipping (ladder step 2)
+  zeta: 0.7071                       # damping ratio, used only with centring (0.7071 = same filter as the Butterworth washout)
 yaw_divider_hz: 0.5
 tilt:
   gain: [0.12, 0.07]               # surge->pitch, sway->roll; ~ the largest k the 3 deg/s tilt rate allows (placeholder rate)

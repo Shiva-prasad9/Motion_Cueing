@@ -29,12 +29,52 @@ def test_sustained_corner_gives_roll_and_returns_to_centre():
     assert out["saturated"].shape[1] == 9 and out["tilt_rate_limited"].shape[1] == 2
 
 
-@pytest.mark.xfail(strict=True, reason="KNOWN LIMITATION: after saturation the washout has no position feedback, so the tripod stays at its end stop. "
-                                       "Remove this marker when a centring term is added.")
-def test_platform_recentres_after_saturating_push():
-    # 40 m/s^2 push (saturates hard); also observed: 10 m/s^2 leaves the tripod 0.32 m off-centre after 60 s
-    out = run_washout(_mi(fy=40.0), load_washout_config(**{"k_f": [1, 1, 1], "k_tilt": [1, 1], "tilt_soft_limit": False}), load_platform(derate=1.0))
-    assert np.abs(out["tripod"][-1, :2]).max() < 3e-3
+_HARD = {"k_f": [1, 1, 1], "k_tilt": [1, 1], "tilt_soft_limit": False}
+
+
+def _push_then_rest(push_s=20.0, rest_s=60.0):
+    mi = _mi(n=int((push_s + rest_s) * 100))
+    on = mi.t < push_s
+    mi.f_x, mi.f_y = 40.0 * on, 40.0 * on
+    mi.f_z = G + 10.0 * on
+    mi.r = 1.5 * on
+    return mi
+
+
+def _translation_and_yaw(out):
+    return np.column_stack([out["tripod"], out["hexapod"][:, [0, 1, 2, 5]]])
+
+
+def test_platform_recentres_after_saturating_push_with_centring():
+    out = run_washout(_push_then_rest(), load_washout_config(centring=True, **_HARD), load_platform(derate=1.0))
+    assert out["saturated"][:, [0, 1, 3, 4, 5]].any(axis=0).all()      # the push really hit the limits
+    assert np.abs(_translation_and_yaw(out)[-1]).max() < 3e-3
+
+
+def test_without_centring_platform_stays_off_centre():
+    # documents the limitation of the plain washout, which stays available as ladder step 1
+    out = run_washout(_push_then_rest(), load_washout_config(centring=False, **_HARD), load_platform(derate=1.0))
+    assert np.abs(out["tripod"][-1, :2]).max() > 0.1
+
+
+def test_centring_is_the_same_filter_when_nothing_clips():
+    mi = _mi(n=4000)
+    t = mi.t
+    burst = np.sin(2 * np.pi * 0.4 * t) * (t < 20)
+    mi.f_x, mi.f_y, mi.f_z, mi.r = 0.1 * burst, 0.1 * burst, G + 0.1 * burst, 0.02 * burst
+    lim = load_platform(derate=1.0)
+    a, b = (run_washout(mi, load_washout_config(centring=c), lim) for c in (False, True))
+    assert not a["saturated"].any() and not b["saturated"].any()
+    x, y = _translation_and_yaw(a), _translation_and_yaw(b)
+    peak = np.abs(x).max(axis=0)
+    assert (peak > 1e-4).all()
+    assert (np.abs(x - y).max(axis=0) < 0.05 * peak).all()
+
+
+def test_centring_needs_second_order_washout():
+    from mcue import _core
+    with pytest.raises(ValueError):
+        _core.ClassicalWashout(load_washout_config(centring=True, washout_order=1), load_platform())
 
 
 def test_bad_shapes_rejected():

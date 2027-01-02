@@ -36,6 +36,11 @@ bool ClassicalWashout::Axis::step(double a, const AxisLimit& lim, double dt) {
   return limited;
 }
 
+bool ClassicalWashout::Axis::step_centred(double a_in, double fc_hz, double zeta, const AxisLimit& lim, double dt) {
+  const double wn = 2.0 * std::acos(-1.0) * fc_hz;
+  return step(a_in - 2.0 * zeta * wn * v - wn * wn * x, lim, dt);   // feedback is not counted as saturation
+}
+
 bool ClassicalWashout::AngleAxis::step(double rate, const AxisLimit& lim, double dt) {
   bool limited = false;
   if (std::abs(rate) > lim.vel) { rate = clampd(rate, -lim.vel, lim.vel); limited = true; }
@@ -53,6 +58,8 @@ double ClassicalWashout::rate_limit(double prev, double target, double max_rate,
 ClassicalWashout::ClassicalWashout(const WashoutConfig& c, const PlatformLimits& limits) : cfg_(c), lim_(limits) {
   if (c.f_low_hz <= 0 || c.f_high_hz <= c.f_low_hz) throw std::invalid_argument("need 0 < f_low < f_high");
   if (c.tilt_rate_max <= 0) throw std::invalid_argument("tilt rate limit must be positive");
+  if (c.centring && c.washout_order != 2) throw std::invalid_argument("centring needs washout_order 2");
+  if (c.centring && c.wo_zeta <= 0) throw std::invalid_argument("centring needs a positive damping ratio");
   const double fs = c.fs_hz;
   const int n = c.divider_order, w = c.washout_order;
   const double f_hp = c.tripod_enabled ? c.f_high_hz : c.f_low_hz;   // hexapod-only: hexapod takes all above f_low
@@ -79,6 +86,7 @@ void ClassicalWashout::reset() {
   for (int i = 0; i < 3; ++i) { wo_h_[i].reset(); wo_rot_[i].reset(); hex_[i] = {}; hex_rot_[i] = {}; }
   yaw_lp_.reset(); yaw_hp_.reset();
   tri_yaw_ = {};
+  for (int i = 0; i < 2; ++i) { yaw_c_[i] = {}; yaw_in_prev_[i] = 0.0; }
   tilt_roll_ = tilt_pitch_ = out_roll_ = out_pitch_ = 0.0;
   info_ = {};
 }
@@ -107,8 +115,8 @@ CueCommand ClassicalWashout::step(const CueInput& in, double dt) {
   {
     const auto a = rotate_z(band[0], band[1], psi_it + psi_th);
     for (int i = 0; i < 2; ++i) {
-      const double aw = wo_t_[i].process(a[i]);
-      sat[i] = tri_[i].step(aw, lim_.tripod[i], dt);
+      sat[i] = cfg_.centring ? tri_[i].step_centred(a[i], cfg_.wo_tripod_hz, cfg_.wo_zeta, lim_.tripod[i], dt)
+                             : tri_[i].step(wo_t_[i].process(a[i]), lim_.tripod[i], dt);
       out.tripod[i] = tri_[i].x;
     }
   }
@@ -117,8 +125,8 @@ CueCommand ClassicalWashout::step(const CueInput& in, double dt) {
     const auto a = rotate_z(high[0], high[1], psi_th);
     const double acc[3] = {a[0], a[1], heave_hp_.process(az)};
     for (int i = 0; i < 3; ++i) {
-      const double aw = wo_h_[i].process(acc[i]);
-      sat[3 + i] = hex_[i].step(aw, lim_.hexapod[i], dt);
+      sat[3 + i] = cfg_.centring ? hex_[i].step_centred(acc[i], cfg_.wo_hexapod_hz, cfg_.wo_zeta, lim_.hexapod[i], dt)
+                                 : hex_[i].step(wo_h_[i].process(acc[i]), lim_.hexapod[i], dt);
       out.hexapod[i] = hex_[i].x;
     }
   }
@@ -158,12 +166,26 @@ CueCommand ClassicalWashout::step(const CueInput& in, double dt) {
     out.hexapod[3] = out_roll_; out.hexapod[4] = out_pitch_;
     info_.tilt_roll = tilt_roll_; info_.tilt_pitch = tilt_pitch_;
   }
-  // yaw: washout -> divider -> integrate (tripod low, hexapod high); hexapod-only takes all
+  // yaw: tripod low, hexapod high; hexapod-only takes all. Default: washout -> divider -> integrate.
+  // Centred: divider -> washout about the actual angle (equivalent while nothing clips).
   {
-    const double lo = cfg_.tripod_enabled ? yaw_lp_.process(wr[2]) : 0.0;
-    const double hi = cfg_.tripod_enabled ? yaw_hp_.process(wr[2]) : wr[2];
-    sat[2] = tri_yaw_.step(lo, lim_.tripod[2], dt);
-    sat[8] = hex_rot_[2].step(hi, lim_.hexapod[5], dt);
+    const double in_yaw = cfg_.centring ? w[2] : wr[2];
+    const double lo = cfg_.tripod_enabled ? yaw_lp_.process(in_yaw) : 0.0;
+    const double hi = cfg_.tripod_enabled ? yaw_hp_.process(in_yaw) : in_yaw;
+    if (cfg_.centring) {
+      const double rate[2] = {lo, hi};
+      const AxisLimit* lim[2] = {&lim_.tripod[2], &lim_.hexapod[5]};
+      for (int i = 0; i < 2; ++i) {
+        const double acc = (rate[i] - yaw_in_prev_[i]) / dt;
+        yaw_in_prev_[i] = rate[i];
+        sat[i == 0 ? 2 : 8] = yaw_c_[i].step_centred(acc, cfg_.wo_rot_hz, cfg_.wo_zeta, *lim[i], dt);
+      }
+      tri_yaw_.x = yaw_c_[0].x;
+      hex_rot_[2].x = yaw_c_[1].x;
+    } else {
+      sat[2] = tri_yaw_.step(lo, lim_.tripod[2], dt);
+      sat[8] = hex_rot_[2].step(hi, lim_.hexapod[5], dt);
+    }
     out.tripod[2] = tri_yaw_.x;
     out.hexapod[5] = hex_rot_[2].x;
   }

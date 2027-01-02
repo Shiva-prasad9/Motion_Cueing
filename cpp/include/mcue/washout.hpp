@@ -32,6 +32,14 @@ struct WashoutConfig {
   double wo_tripod_hz{0.2};
   double wo_hexapod_hz{0.5};
   double wo_rot_hz{0.3};
+  // centring (ours, not in the reference design): the 2nd-order washout acts on the platform's ACTUAL state,
+  //   x'' = a_in - 2 zeta wn x' - wn^2 x   (then the platform limiter),
+  // so the platform returns to centre after a limit has acted. Without clipping it is the same filter as the
+  // Butterworth washout when zeta = 1/sqrt(2) (up to discretisation). Covers translation and both yaw axes;
+  // on yaw the washout moves behind the yaw divider (same when nothing clips) and the yaw acceleration limit
+  // and braking-distance limiter apply as well. Requires washout_order 2.
+  bool centring{false};
+  double wo_zeta{0.70710678118654752};   // damping ratio, used only when centring
   // yaw frequency divider (low -> tripod, high -> hexapod)
   double f_yaw_hz{0.5};
   // tilt coordination has its OWN gain (applied to the raw force, independent of k_f) and a soft angle limit:
@@ -63,6 +71,8 @@ class ClassicalWashout : public CueingAlgorithm {
   struct Axis {              // acceleration -> velocity -> position, with limits and anti-windup
     double v{0}, x{0};
     bool step(double a, const AxisLimit& lim, double dt);   // returns true if any limit acted
+    // washout about the actual state: a_in minus damping and centring feedback, then step()
+    bool step_centred(double a_in, double fc_hz, double zeta, const AxisLimit& lim, double dt);
   };
   struct AngleAxis {         // rate -> angle with angle and rate limits
     double x{0};
@@ -81,6 +91,8 @@ class ClassicalWashout : public CueingAlgorithm {
   Butterworth yaw_lp_, yaw_hp_;
   Axis tri_[2], hex_[3];
   AngleAxis tri_yaw_, hex_rot_[3];
+  Axis yaw_c_[2];                          // centred mode: tripod, hexapod yaw (angles mirrored into the two above)
+  double yaw_in_prev_[2]{0, 0};            // previous divided yaw rate, for the acceleration input
   double tilt_roll_{0}, tilt_pitch_{0};
   double out_roll_{0}, out_pitch_{0};
   WashoutInfo info_;
