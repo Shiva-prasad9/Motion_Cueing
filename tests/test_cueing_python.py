@@ -77,6 +77,30 @@ def test_centring_needs_second_order_washout():
         _core.ClassicalWashout(load_washout_config(centring=True, washout_order=1), load_platform())
 
 
+def _run_soft(fx, fy, knee=None):
+    cfg = load_washout_config(soft_scaling=knee is not None, k_f=[1, 1, 1], **({"soft_knee": knee} if knee else {}))
+    return run_washout(_mi(fx=fx, fy=fy, n=1000), cfg, load_platform(derate=1.0))
+
+
+def test_soft_scaling_leaves_small_demand_almost_unchanged():
+    a, b = _run_soft(0.1, 0.1), _run_soft(0.1, 0.1, knee=2.0)
+    for k in ("tripod", "hexapod"):
+        assert np.abs(a[k] - b[k]).max() < 0.01 * np.abs(a[k]).max()
+
+
+def test_soft_scaling_caps_large_demand_and_keeps_direction():
+    # a huge diagonal demand behaves like a plain demand of length = knee in the same direction (tilt path excluded)
+    big, ref = _run_soft(30.0, 40.0, knee=2.0), _run_soft(1.2, 1.6)
+    assert np.allclose(big["tripod"], ref["tripod"], atol=1e-9)
+    assert np.allclose(big["hexapod"][:, :3], ref["hexapod"][:, :3], atol=1e-9)
+
+
+def test_soft_scaling_needs_positive_knee():
+    from mcue import _core
+    with pytest.raises(ValueError):
+        _core.ClassicalWashout(load_washout_config(soft_scaling=True, soft_knee=0.0), load_platform())
+
+
 def test_bad_shapes_rejected():
     w = load_washout_config()
     from mcue import _core

@@ -60,6 +60,7 @@ ClassicalWashout::ClassicalWashout(const WashoutConfig& c, const PlatformLimits&
   if (c.tilt_rate_max <= 0) throw std::invalid_argument("tilt rate limit must be positive");
   if (c.centring && c.washout_order != 2) throw std::invalid_argument("centring needs washout_order 2");
   if (c.centring && c.wo_zeta <= 0) throw std::invalid_argument("centring needs a positive damping ratio");
+  if (c.soft_scaling && !(c.soft_knee > 0)) throw std::invalid_argument("soft scaling needs a positive knee");
   const double fs = c.fs_hz;
   const int n = c.divider_order, w = c.washout_order;
   const double f_hp = c.tripod_enabled ? c.f_high_hz : c.f_low_hz;   // hexapod-only: hexapod takes all above f_low
@@ -95,7 +96,16 @@ CueCommand ClassicalWashout::step(const CueInput& in, double dt) {
   info_.saturated.fill(false);
   auto& sat = info_.saturated;
   // --- scaling (heave demand = specific force minus gravity)
-  const double fx = cfg_.k_f[0] * in.f[0], fy = cfg_.k_f[1] * in.f[1], az = cfg_.k_f[2] * (in.f[2] - kGravity);
+  double fx = cfg_.k_f[0] * in.f[0], fy = cfg_.k_f[1] * in.f[1];
+  if (cfg_.soft_scaling) {
+    const double r = std::hypot(fx, fy);
+    if (r > 0.0) {
+      const double g = cfg_.soft_knee * std::tanh(r / cfg_.soft_knee) / r;
+      fx *= g;
+      fy *= g;
+    }
+  }
+  const double az = cfg_.k_f[2] * (in.f[2] - kGravity);
   const double fxy[2] = {fx, fy};
 
   // --- frequency divider on surge/sway

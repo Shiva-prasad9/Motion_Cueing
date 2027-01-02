@@ -21,6 +21,11 @@ struct WashoutConfig {
   // input scaling (translational: surge, sway, heave; rotational rates: roll, pitch, yaw)
   std::array<double, 3> k_f{0.5, 0.5, 0.5};
   std::array<double, 3> k_w{1.0, 1.0, 1.0};
+  // soft scaling (ours): amplitude-dependent compression of the HORIZONTAL demand before the divider,
+  //   r' = A*tanh(r/A) with r = |(k_f x f_x, k_f y f_y)|, direction kept. Gain 1 for small r, never above A.
+  // Memoryless (no lag) but it distorts the waveform. Heave, rotation and the tilt path are not affected.
+  bool soft_scaling{false};
+  double soft_knee{1.85};       // A, m/s^2 of scaled demand
   // frequency divider on translation (independent filters unless `complementary`)
   int divider_order{3};
   bool complementary{false};    // band = input - low - high

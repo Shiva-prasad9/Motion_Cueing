@@ -3,6 +3,9 @@
 scale:
   translational: [0.3, 0.3, 0.3]     # surge, sway, heave
   rotational:    [1.0, 1.0, 1.0]     # roll, pitch, yaw rate
+soft_scaling:                        # ours (ladder step 3): compress large horizontal demand before the divider
+  enabled: false
+  knee_mps2: 1.85                    # output ceiling = tripod stroke 0.75 m x (2 pi 0.25 Hz)^2, generic platform; not tuned
 divider:
   order: 1                           # thesis sections 3.2/3.4/3.7: first-order divider; the washout below is second order (total third order to position)
   complementary: true                # thesis: complementary filters (low + band + high = input). false = independent filters (our earlier variant)

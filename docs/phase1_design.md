@@ -157,3 +157,10 @@ Independent third-order high-passes at the crossovers add about 100 degrees of p
 Switch `washout.centring` (default off, so step 1 is unchanged). The second-order washout acts on the platform's actual state, `x'' = a_in - 2 zeta wn x' - wn^2 x`, followed by the platform limiter; wn from the washout frequencies, zeta = 0.707. Same filter as before while nothing clips. On both yaw axes the washout moves behind the yaw divider, and the yaw acceleration limit and braking-distance limiter then apply too.
 
 Interlagos, generic platform, off -> on: lap-mean PMI 23.86 -> 23.21 (platform at rest 23.79), rms 29.22 -> 28.35. All translation and yaw axes return to centre in the 60 s of rest after the lap (off: they stay offset, tripod x at its end stop). Time within 5 % of the stop: tripod x 39 -> 34 %, tripod y 34 -> 34 %, hexapod x 32 -> 16 %, y 33 -> 28 %, z 14 -> 2 %. The stroke budget problem remains (step 3). One lap only; Monza and Spa are reserved for testing.
+
+### 12.3 Ladder step 3: soft scaling (*ours*, 2027-01-02)
+Switch `soft_scaling.enabled` (default off). Horizontal demand before the divider: r' = A tanh(r/A), r = length of the scaled (surge, sway) vector, direction kept. A = 1.85 m/s^2 = tripod stroke 0.75 m x (2 pi 0.25 Hz)^2, from capability, not tuned. Memoryless, so no lag, but it distorts the waveform. Heave, rotation and the tilt path are unchanged.
+
+Interlagos, generic platform, centring on, step 2 -> step 3: lap-mean PMI 23.21 -> 22.06 (platform at rest 23.79), rms 28.35 -> 27.06; time within 5 % of the stop: tripod x/y 34/34 -> 3/17 %, hexapod x/y 16/28 -> 0/2 %.
+
+**Read with care:** with the horizontal translation removed altogether (A = 0.001: only tilt, heave and rotation move) PMI is 22.02, rms 26.70. A sweep of A from 0.25 to 5 never beats that by more than 0.03. So step 3 lowers PMI by moving less; on this lap and metric the horizontal translation adds no measurable benefit. This must be understood before step 4, because a cost function built on this error would tend to switch the translation off. One lap only.
