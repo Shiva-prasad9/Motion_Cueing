@@ -1,0 +1,10 @@
+# Road-car test manoeuvres. All values are our own choice for testing the algorithms; they do not follow a test standard.
+# Flat road, no body roll or pitch. Lateral peaks are about 2.5-4 m/s^2, braking 4 m/s^2.
+lead_in_s: 3.0        # straight driving before the manoeuvre
+tail_s: 8.0           # straight driving after it, to see the washout settle
+single_lane_change: {speed_kmh: 70, offset_m: 3.5, duration_s: 3.0}
+double_lane_change: {speed_kmh: 70, offset_m: 3.5, duration_s: 3.0, hold_s: 1.5}
+slalom:             {speed_kmh: 60, cone_spacing_m: 30, peak_lat_mps2: 3.5, half_waves: 8}
+u_turn:             {speed_kmh: 25, radius_m: 15, ramp_s: 1.5}
+chicane:            {speed_kmh: 40, radius_m: 30, angle_deg: 45, ramp_s: 0.8, gap_s: 0.8}
+braking:            {speed_kmh: 80, decel_mps2: 4.0, ramp_s: 0.8}

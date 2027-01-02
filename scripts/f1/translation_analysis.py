@@ -35,7 +35,7 @@ def unlimited():
 
 
 def run(lim=None, drop=(), **kw):
-    cfg = load_washout_config(**kw)
+    cfg = load_washout_config(profile="f1", **kw)
     out = run_washout(mi, cfg, lim or load_platform(path=generic))
     if "tripod" in drop:
         out["tripod"][:, :2] = 0.0

@@ -32,7 +32,7 @@ plt.rcParams.update({"font.size": 9, "axes.edgecolor": INK2, "axes.labelcolor": 
                      "axes.spines.top": False, "axes.spines.right": False, "figure.facecolor": "white", "axes.facecolor": "white"})
 
 mi = MotionInput.load(ROOT / "data" / "motion" / f"openf1_{name}.npz")
-cfg = load_washout_config()
+cfg = load_washout_config(profile="f1")
 lim = load_platform(path=ROOT / "config" / "platform.generic.yaml")
 out = run_washout(mi, cfg, lim)
 pcfg = load_perception_config()

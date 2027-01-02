@@ -40,7 +40,7 @@ t = np.arange(0, T, 1 / fs); dt = 1 / fs
 A, P, t0 = 1.7, 3.0, 7.0
 a_in = np.where((t > t0) & (t < t0 + P), A * np.sin(2 * np.pi * (t - t0) / P), 0.0)
 v_in = np.cumsum(a_in) * dt; x_in = np.cumsum(v_in) * dt
-cfgA = load_washout_config(**{"k_f": [0.5] * 3}); cfgA.fs_hz = fs
+cfgA = load_washout_config(profile="f1", **{"k_f": [0.5] * 3}); cfgA.fs_hz = fs
 fig, ax = plt.subplots(2, 2, figsize=(13, 7.5), sharex=True)
 for j, (axis, name) in enumerate(((0, "Surge (braking/accelerating)"), (1, "Sway (cornering)"))):
     f = np.zeros((len(t), 3)); f[:, 2] = G; f[:, axis] = a_in
@@ -58,7 +58,7 @@ fig.tight_layout(); fig.savefig(out_dir / "platform_A_manoeuvre.png", dpi=110); 
 
 # ---------------- Fig B: whole lap
 mi = MotionInput.load(root / "data" / "motion" / f"{stem}.npz"); dtl = 1 / mi.rate_hz
-cfgB = load_washout_config(**{"k_f": [kf_lap] * 3, "k_w": [0.3] * 3})
+cfgB = load_washout_config(profile="f1", **{"k_f": [kf_lap] * 3, "k_w": [0.3] * 3})
 o = run_washout(mi, cfgB, lim); c = combined(o, dtl); t = mi.t
 fig, ax = plt.subplots(4, 1, figsize=(14, 11), sharex=True)
 rows = ((0, "Surge"), (1, "Sway"))

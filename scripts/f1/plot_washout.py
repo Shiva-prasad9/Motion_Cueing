@@ -20,7 +20,7 @@ C = dict(demand="#222222", felt="#d62728", tilt="#1f77b4", tri="#2ca02c", hex="#
 
 mi = MotionInput.load(root / "data" / "motion" / f"{stem}.npz")
 lim = load_platform(path=Path(__file__).resolve().parents[2] / "config" / "platform.generic.yaml"); L = limit_array(lim)
-cfg = load_washout_config(**{"k_f": [kf] * 3, "k_w": [kw] * 3})
+cfg = load_washout_config(profile="f1", **{"k_f": [kf] * 3, "k_w": [kw] * 3})
 o = run_washout(mi, cfg, lim)
 t, dt = mi.t, 1.0 / mi.rate_hz
 d1 = lambda x: np.gradient(x, dt, axis=0)
@@ -94,7 +94,7 @@ kinematic_grid([("Tripod yaw", tri[:, 2], 2, 2, C["tri"]), ("Hexapod yaw", hexp[
 
 # ---------- 7. isolated washout check: sustained push vs short pulse
 fs = mi.rate_hz; N = int(60 * fs); tt = np.arange(N) / fs
-cfg1 = load_washout_config(**{"k_f": [1, 1, 1], "k_tilt": [1, 1], "tilt_soft_limit": False})
+cfg1 = load_washout_config(profile="f1", **{"k_f": [1, 1, 1], "k_tilt": [1, 1], "tilt_soft_limit": False})
 def case(fx):
     f = np.zeros((N, 3)); f[:, 2] = G; f[:, 0] = fx
     w = _core.ClassicalWashout(cfg1, lim); cfg1.fs_hz = fs

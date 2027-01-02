@@ -34,9 +34,13 @@ def load_platform(derate: float | None = None, path: Path | None = None) -> "_co
     return p.derated(derate) if derate < 1.0 else p
 
 
-def load_washout_config(path: Path | None = None, **overrides) -> "_core.WashoutConfig":
-    d = yaml.safe_load((path or CONFIG / "f1" / "washout.yaml").read_text())
-    return washout_config_from_dict(d, **overrides)
+def load_profile(profile: str = "road", path: Path | None = None) -> dict:
+    """Settings of one vehicle profile (config/<profile>/washout.yaml) as a dict, including target_scale."""
+    return yaml.safe_load((path or CONFIG / profile / "washout.yaml").read_text())
+
+
+def load_washout_config(path: Path | None = None, profile: str = "road", **overrides) -> "_core.WashoutConfig":
+    return washout_config_from_dict(load_profile(profile, path), **overrides)
 
 
 def washout_config_from_dict(d: dict, **overrides) -> "_core.WashoutConfig":

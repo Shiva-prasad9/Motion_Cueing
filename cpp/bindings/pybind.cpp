@@ -59,6 +59,7 @@ PYBIND11_MODULE(_core, m) {
           throw std::invalid_argument("f and w must both have shape (N, 3)");
         const py::ssize_t n = f.shape(0);
         py::array_t<double> tri({n, (py::ssize_t)3}), hex({n, (py::ssize_t)6}), tilt({n, (py::ssize_t)2});
+        py::array_t<double> gain(n); auto G = gain.mutable_unchecked<1>();
         py::array_t<bool> sat({n, (py::ssize_t)9}), trl({n, (py::ssize_t)2});
         auto F = f.unchecked<2>(); auto R = r.unchecked<2>();
         auto T = tri.mutable_unchecked<2>(); auto H = hex.mutable_unchecked<2>(); auto L = tilt.mutable_unchecked<2>(); auto S = sat.mutable_unchecked<2>(); auto TR = trl.mutable_unchecked<2>();
@@ -67,11 +68,11 @@ PYBIND11_MODULE(_core, m) {
           const CueCommand o = w.step(in, dt);
           for (int j = 0; j < 3; ++j) T(k, j) = o.tripod[j];
           for (int j = 0; j < 6; ++j) H(k, j) = o.hexapod[j];
-          L(k, 0) = w.info().tilt_roll; L(k, 1) = w.info().tilt_pitch;
+          L(k, 0) = w.info().tilt_roll; L(k, 1) = w.info().tilt_pitch; G(k) = w.info().soft_gain;
           for (int j = 0; j < 9; ++j) S(k, j) = w.info().saturated[j];
           TR(k, 0) = w.info().tilt_rate_limited[0]; TR(k, 1) = w.info().tilt_rate_limited[1];
         }
-        py::dict d; d["tripod"] = tri; d["hexapod"] = hex; d["tilt"] = tilt; d["saturated"] = sat; d["tilt_rate_limited"] = trl; return d;
+        py::dict d; d["tripod"] = tri; d["hexapod"] = hex; d["tilt"] = tilt; d["saturated"] = sat; d["tilt_rate_limited"] = trl; d["soft_gain"] = gain; return d;
       }, py::arg("f"), py::arg("w"), py::arg("dt"));
 
   py::class_<VestibularParams>(m, "VestibularParams").def(py::init<>())

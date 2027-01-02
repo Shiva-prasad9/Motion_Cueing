@@ -1,5 +1,6 @@
 # Classical 9-DoF washout parameters: NEUTRAL starting values derived from demand spectrum vs platform capability
 # (scripts/f1/crossover_analysis.py, docs/f1/design_log.md section 4c). Not optimised; optimisation comes later.
+target_scale: 0.3
 scale:
   translational: [0.3, 0.3, 0.3]     # surge, sway, heave
   rotational:    [1.0, 1.0, 1.0]     # roll, pitch, yaw rate

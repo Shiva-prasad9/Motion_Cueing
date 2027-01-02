@@ -62,6 +62,7 @@ struct WashoutConfig {
 struct WashoutInfo {
   std::array<bool, 9> saturated{};    // tripod x,y,yaw then hexapod x,y,z,roll,pitch,yaw
   double tilt_roll{0}, tilt_pitch{0}; // tilt-coordination part of hexapod roll/pitch (rad)
+  double soft_gain{1.0};              // soft-scaling gain applied to the horizontal demand this step (1 = none)
   std::array<bool, 2> tilt_rate_limited{};  // tilt-rate (perception) limiter active: roll, pitch. NOT a platform saturation
 };
 

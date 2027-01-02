@@ -105,10 +105,12 @@ CueCommand ClassicalWashout::step(const CueInput& in, double dt) {
   auto& sat = info_.saturated;
   // --- scaling (heave demand = specific force minus gravity)
   double fx = cfg_.k_f[0] * in.f[0], fy = cfg_.k_f[1] * in.f[1];
+  info_.soft_gain = 1.0;
   if (cfg_.soft_scaling) {
     const double r = std::hypot(fx, fy);
     if (r > 0.0) {
       const double g = cfg_.soft_knee * std::tanh(r / cfg_.soft_knee) / r;
+      info_.soft_gain = g;
       fx *= g;
       fy *= g;
     }

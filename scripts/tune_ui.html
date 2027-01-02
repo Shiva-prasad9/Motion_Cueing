@@ -14,7 +14,8 @@ h1{font-size:15px;margin:0 0 4px}h2{font-size:13px;margin:16px 0 4px}h3{font-siz
 .bar{display:flex;flex-wrap:wrap;gap:8px 18px;align-items:center}
 .head{display:flex;flex-wrap:wrap;gap:2px 18px;align-items:baseline}
 .bottom{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:18px}
-#c1,#c2a,#c2b{cursor:grab;touch-action:none;user-select:none}
+button.on{border-color:var(--s1);color:var(--s1);font-weight:600}
+#c1,#c2a,#c2b,#dA,#dB,#dC{cursor:grab;touch-action:none;user-select:none}
 body.panning,body.panning svg{cursor:grabbing}
 #now{font-variant-numeric:tabular-nums;min-height:18px}
 .muted{color:var(--ink2);font-size:12px}
@@ -37,23 +38,34 @@ table{border-collapse:collapse;font-size:12px}td,th{padding:1px 12px 1px 0;text-
   <div class="muted" id="where"></div>
   <p><button id="save">Save values</button> <button id="reset">Back to saved</button> <button id="factory">Defaults</button></p>
   <div class="p"><label><span>Target scale</span><select id="target"></select></label>
-    <div class="muted">Share of the car's forces the simulator is asked to reproduce. Choosing one also sets the surge, sway and heave gains to it. PMI values at different targets cannot be compared.</div></div>
+    <div class="muted">Share of the car's forces the simulator is asked to reproduce. Choosing one also sets the surge, sway and heave gains to it (road: the tilt gains too). PMI values at different targets cannot be compared.</div></div>
   <div id="params"></div>
 </aside>
 <main>
   <div class="tiles" id="tiles"></div>
   <div class="bar">
-    <button id="play">&#9654; Play lap</button>
+    <select id="scenario" title="Manoeuvre or lap"></select>
+    <button id="vOver">Overview</button><button id="vDetail">Manoeuvre detail</button>
+    <button id="export" title="Write figures and table to docs/road/">Export records</button>
+    <button id="play">&#9654; Play</button>
     <select id="speed"><option value="1">1x</option><option value="2">2x</option><option value="4">4x</option><option value="0.5">0.5x</option></select>
-    <button id="zin" title="Zoom in">&#65291;</button><button id="zout" title="Zoom out">&#65293;</button><button id="zfull">Full lap</button>
+    <button id="zin" title="Zoom in">&#65291;</button><button id="zout" title="Zoom out">&#65293;</button><button id="zfull">Full view</button>
     <select id="goto" title="Zoom to a turn or straight"></select>
     <button id="pin">Pin current as comparison</button> <button id="unpin">Unpin</button>
     <span class="muted" id="pinned"></span><span id="msg"></span>
   </div>
-  <div class="muted">Mouse on plot 1 or 2: <b>scroll</b> to zoom at the pointer, <b>drag</b> to move along the lap, <b>double-click</b> for the full lap.</div>
+  <div class="muted">Mouse on a time plot: <b>scroll</b> to zoom at the pointer, <b>drag</b> to move in time, <b>double-click</b> for the full record.</div>
   <div id="now" class="muted"></div>
 
-  <div class="head"><h3>1. Whole lap: perceived motion incongruence (lower is better)</h3><span class="legend" id="leg1"></span></div>
+  <div id="detail" hidden>
+    <div class="head"><h3>Detail: <select id="daxis"><option>sway</option><option>yaw</option><option>surge</option><option>heave</option><option>roll</option><option>pitch</option></select></h3>
+      <span id="measures"></span></div>
+    <div class="head"><b>(a) Force or rate at the driver</b><span class="legend" id="legA"></span></div><svg id="dA"></svg>
+    <div class="head"><b id="titleB">(b) Platform motion</b><span class="legend" id="legB"></span></div><svg id="dB"></svg>
+    <div class="head"><b>(c) Effective gain</b><span class="muted">Constant in a classical washout; only soft scaling changes it over time.</span></div><svg id="dC"></svg>
+  </div>
+  <div id="overview">
+  <div class="head"><h3>1. Whole record: perceived motion incongruence (lower is better)</h3><span class="legend" id="leg1"></span></div>
   <svg id="c1"></svg>
 
   <div class="head"><h3>2. Driver perception and platform travel: <select id="axis">
@@ -68,17 +80,17 @@ table{border-collapse:collapse;font-size:12px}td,th{padding:1px 12px 1px 0;text-
       <div class="muted">Other values stay as set. The axis spans at least 1 PMI: a flat line means this parameter hardly matters.</div></div>
     <div><table id="table"></table></div>
   </div>
+  </div>
 
-  <p class="muted">PMI is a model prediction in multiples of the perception threshold, not a human rating. The lap is reconstructed from
-  OpenF1: no content above about 2 Hz, braking peaks about 0.8x, no banking. It supports comparing settings, not claims about what a driver feels.
-  "No horizontal translation" is the same setting with surge/sway platform travel switched off: if your PMI is not below it, the travel is not helping.</p>
+  <p class="muted" id="limitsnote"></p>
 </main>
 <div id="tip"></div>
 <script>
 "use strict";
 const $ = id => document.getElementById(id);
 let M, values, res, shown = null, before = null, pinned = null, sweep = null, sweepSeq = 0, timer, touched = 0, anim;
-let view = null, queued = false, settle;
+const PLOTS = ["c1", "c2a", "c2b", "dA", "dB", "dC"];
+let mode = "over", view = null, queued = false, settle, gotoList = () => {};
 let busy = false, dirty = false, playing = false, playT = null, last = 0;
 const post = async (url, body) => {
   const r = await fetch(url, {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify(body)});
@@ -146,9 +158,9 @@ function chart(svg, {x, series, height, ylabel, xlabel, segments, tip, ymin, yma
   svg.onmouseleave = () => { $("tip").style.display = "none"; cross.setAttribute("opacity", 0); };
 }
 const f = v => v === null ? "-" : v.toFixed(2);
-const segAt = t => { let k = M.segments.findIndex(s => t >= s.t0 && t < s.t1); return k < 0 ? M.segments.length - 1 : k; };
+const segAt = t => { let k = res.segment_list.findIndex(s => t >= s.t0 && t < s.t1); return k < 0 ? res.segment_list.length - 1 : k; };
 
-const short = l => l.replace(/Turns? (\d+)(-\d+)?.*/, (m, a, b) => "T" + a + (b || "")).replace("Straight", "Str").replace("Braking", "Brk");
+const short = l => l.replace(/^cone /, "c").replace(/Turns? (\d+)(-\d+)?.*/, (m, a, b) => "T" + a + (b || "")).replace("Straight", "Str").replace("Braking", "Brk");
 const nice = (v, step) => Math.ceil(v / step) * step;
 const height = (share, least) => Math.max(least, Math.round(innerHeight * share));
 const lerp = (a, b, k) => Array.isArray(b) ? b.map((v, i) => a[i] + (v - a[i]) * k) : b;
@@ -175,8 +187,8 @@ const reference = () => pinned || before;          // what the current setting i
 const refName = () => pinned ? "pinned" : "before last change";
 
 function drawNumbers() {
-  const ref = reference(), diff = ref && res !== ref ? res.mean - ref.mean : 0;
-  const delta = Math.abs(diff) < 0.005 ? "lap mean" : `${diff > 0 ? "▲ worse " : "▼ better "}${Math.abs(diff).toFixed(2)} vs ${refName()}`;
+  const ref = reference(), diff = ref && res !== ref && ref.scenario === res.scenario ? res.mean - ref.mean : 0;
+  const delta = Math.abs(diff) < 0.005 ? "whole record" : `${diff > 0 ? "▲ worse " : "▼ better "}${Math.abs(diff).toFixed(2)} vs ${refName()}`;
   const s = res.stops.map(v => v.toFixed(0));
   $("tiles").innerHTML = [["PMI", f(res.mean), delta], ["RMS PMI", f(res.rms), "peaks weigh more"], ["Platform at rest", f(res.rest_mean), "no motion at all"],
     ["No horizontal translation", f(res.no_trans_mean), "tilt, heave, rotation only"], ["Near end stop: tripod x/y", `${s[0]} / ${s[1]} %`, `hexapod x/y/z ${s[2]} / ${s[3]} / ${s[4]} %`]]
@@ -186,17 +198,45 @@ function drawNumbers() {
     `<tr><td colspan="4" class="muted">Follows vehicle: correlation, 1 = same shape, below 0 = opposite.<br>Tilt rate limiter active: roll ${res.tilt.rate[0].toFixed(0)} %, pitch ${res.tilt.rate[1].toFixed(0)} %. Tilt angle limit: ${res.tilt.angle[0].toFixed(0)} % / ${res.tilt.angle[1].toFixed(0)} %.</td></tr>`;
 }
 
+function drawDetail() {
+  const r = res, ref = reference(), axis = $("daxis").value, d = r.detail[axis];
+  const old = ref && ref !== res && ref.scenario === res.scenario ? ref.detail[axis] : null;
+  const xview = view || [r.t[0], r.t[r.t.length - 1]];
+  const range = (ys, least) => { const m = Math.max(least, ...ys.flatMap(y => y.filter((v, i) => r.t[i] >= xview[0] && r.t[i] <= xview[1]).map(Math.abs))); return [-1.15 * m, 1.15 * m]; };
+  const num = (v, unit = "") => v === null ? "-" : v.toFixed(2) + unit;
+  const cmp = (key, unit = "") => num(d[key], unit) + (old && old[key] !== null && d[key] !== null && Math.abs(old[key] - d[key]) >= 0.005 ? ` <span class="muted">(was ${num(old[key], unit)})</span>` : "");
+  $("measures").innerHTML = `Peak ratio <b>${cmp("peak_ratio")}</b> &nbsp; Time shift <b>${cmp("shift_s", " s")}</b> <span class="muted">(+ = late)</span> &nbsp; Shape correlation <b>${cmp("corr")}</b>`;
+  const tip = rows => i => `${r.t[i].toFixed(2)} s  ${r.segment_list[segAt(r.t[i])].label}\n` + rows.map(([n, y]) => `${n} ${f(y[i])}`).join("\n");
+  const [lo, hi] = range([d.target, d.sim], 0.1);
+  legend("legA", [["car × target scale (dashed)", "--ink2"], ["simulator", "--s1"], ...(old ? [["before / pinned (thin)", "--s2"]] : [])]);
+  chart($("dA"), {x: r.t, xview, height: height(.22, 140), segments: r.segment_list, labels: true, top: 26, ymin: lo, ymax: hi, ylabel: d.unit,
+    series: [{y: d.target, color: "--ink2", dash: "6 4"}, ...(old ? [{y: old.sim, color: "--s2", width: 1}] : []), {y: d.sim, color: "--s1"}], tip: tip([["car      ", d.target], ["simulator", d.sim]])});
+  const rot = d.car_angle !== null, unit = rot ? "°" : "m", colours = ["--s1", "--s3"];
+  $("titleB").textContent = rot ? "(b) Angle: car against platform" : "(b) Platform travel";
+  legend("legB", [...(rot ? [["car angle × target scale (dashed)", "--ink2"]] : []), ...d.motion.map((m, k) => [`${m.name} (end stop ±${m.limit.toFixed(rot ? 1 : 2)} ${unit})`, colours[k]]), ["end stops (dashed red)", "--warn"]]);
+  const stop = Math.max(...d.motion.map(m => m.limit));
+  const [lb, hb] = range(d.motion.map(m => m.y).concat(rot ? [d.car_angle] : []), 1.05 * stop);
+  chart($("dB"), {x: r.t, xview, height: height(.22, 140), segments: r.segment_list, ymin: lb, ymax: hb, ylabel: unit,
+    limits: d.motion.flatMap(m => [{y: m.limit, label: m.name + " +"}, {y: -m.limit, label: m.name + " −"}]),
+    series: [...(rot ? [{y: d.car_angle, color: "--ink2", dash: "6 4"}] : []), ...d.motion.map((m, k) => ({y: m.y, color: colours[k]}))],
+    tip: tip([...(rot ? [["car angle", d.car_angle]] : []), ...d.motion.map(m => [m.name, m.y])])});
+  chart($("dC"), {x: r.t, xview, height: height(.12, 90), segments: r.segment_list, ymin: 0, ymax: Math.max(1.1, 1.15 * Math.max(...d.gain)), xlabel: "Time (s)", ylabel: "gain",
+    series: [{y: d.gain, color: "--s1"}], tip: tip([["gain", d.gain]])});
+  cursor();
+}
+
 function drawPlots() {
+  if (mode === "detail") return drawDetail();
   const r = shown, ref = reference();
-  const old = ref && ref !== res ? ref : null;
+  const old = ref && ref !== res && ref.scenario === r.scenario ? ref : null;
   const xview = view || [r.t[0], r.t[r.t.length - 1]];
   const seen = y => y.filter((v, i) => r.t[i] >= xview[0] && r.t[i] <= xview[1]);
   const one = [{y: r.rest, color: "--ink2", width: 1, dash: "4 3"}];
   if (old) one.push({y: old.pmi, color: "--s2", width: 1.5});
   one.push({y: r.pmi, color: "--s1"});
   legend("leg1", [["current", "--s1"], ...(old ? [[refName(), "--s2"]] : []), ["platform at rest (dashed)", "--ink2"]]);
-  chart($("c1"), {x: r.t, series: one, height: height(.23, 150), top: 28, labels: true, segments: M.segments, xview, ymax: nice(1.05 * Math.max(1, ...seen(r.pmi), ...seen(r.rest)), view ? 5 : 20), ylabel: "PMI",
-    tip: i => { const k = segAt(r.t[i]); return `${r.t[i].toFixed(1)} s  ${M.segments[k].label}\ncurrent ${f(r.pmi[i])}` + (old ? `\n${refName()} ${f(old.pmi[i])}` : "") +
+  chart($("c1"), {x: r.t, series: one, height: height(.23, 150), top: 28, labels: true, segments: res.segment_list, xview, ymax: nice(1.05 * Math.max(1, ...seen(r.pmi), ...seen(r.rest)), view ? 5 : 20), ylabel: "PMI",
+    tip: i => { const k = segAt(r.t[i]); return `${r.t[i].toFixed(1)} s  ${res.segment_list[k].label}\ncurrent ${f(r.pmi[i])}` + (old ? `\n${refName()} ${f(old.pmi[i])}` : "") +
       `\nat rest ${f(r.rest[i])}\nsegment mean ${f(res.segments[k])} (rest ${f(res.segments_rest[k])})` + (old ? ` (${refName()} ${f(old.segments[k])})` : ""); }});
 
   $("axisnote").textContent = $("axis").value === "roll" ? "The car's roll rate is zero in this data (flat-track reconstruction, no banking), so any simulator roll counts as error." : "";
@@ -204,15 +244,15 @@ function drawPlots() {
   const zoom = $("zoom").checked;
   const top = nice(1.15 * Math.max(1, ...seen(a.sim).map(Math.abs), ...(zoom ? [] : seen(a.vehicle).map(Math.abs))), zoom || view ? 5 : 20);
   legend("leg2", [["vehicle (scaled reference)", "--s2"], ["simulator (thin: " + refName() + ")", "--s1"]]);
-  chart($("c2a"), {xview, x: r.t, height: height(.16, 100), segments: M.segments, ymin: -top, ymax: top, ylabel: "perceived",
+  chart($("c2a"), {xview, x: r.t, height: height(.16, 100), segments: res.segment_list, ymin: -top, ymax: top, ylabel: "perceived",
     series: [{y: a.vehicle, color: "--s2", width: 1.5}, ...(o ? [{y: o.sim, color: "--s1", width: 1, opacity: .45}] : []), {y: a.sim, color: "--s1"}],
-    tip: i => `${r.t[i].toFixed(1)} s  ${M.segments[segAt(r.t[i])].label}\nvehicle   ${f(a.vehicle[i])}\nsimulator ${f(a.sim[i])}  (thresholds)`});
+    tip: i => `${r.t[i].toFixed(1)} s  ${res.segment_list[segAt(r.t[i])].label}\nvehicle   ${f(a.vehicle[i])}\nsimulator ${f(a.sim[i])}  (thresholds)`});
   const [ti, hi] = {surge: [0, 3], sway: [1, 4], heave: [null, 5], roll: [null, 6], pitch: [null, 7], yaw: [2, 8]}[n];
   const unit = ["roll", "pitch", "yaw"].includes(n) ? "°" : " m";
   const size = i => `±${M.strokes[i].toFixed(unit === "°" ? 1 : 2)}${unit}`;
   const stops = `100 % = ${ti === null ? "" : "tripod " + size(ti) + ", "}hexapod ${size(hi)}`;
   legend("leg3", [...(a.tripod ? [["tripod travel (floor frame)", "--s1"]] : []), ["hexapod travel", "--s3"], ["end stop, both directions (dashed)", "--warn"]]);
-  chart($("c2b"), {xview, x: r.t, height: height(.13, 90), segments: M.segments, ymin: -125, ymax: 125, xlabel: "Time (s)", ylabel: "% of stroke",
+  chart($("c2b"), {xview, x: r.t, height: height(.13, 90), segments: res.segment_list, ymin: -125, ymax: 125, xlabel: "Time (s)", ylabel: "% of stroke",
     limits: [{y: 100, label: "+ end stop (" + stops + ")"}, {y: -100, label: "− end stop"}],
     series: [...(a.tripod ? [{y: a.tripod, color: "--s1"}] : []), {y: a.hexapod, color: "--s3"}],
     tip: i => `${r.t[i].toFixed(1)} s` + (a.tripod ? `\ntripod  ${f(a.tripod[i])} %` : "") + `\nhexapod ${f(a.hexapod[i])} %`});
@@ -251,10 +291,10 @@ function attachZoom(svg) {
 
 function cursor() {
   if (playT === null || !shown) return;
-  ["c1", "c2a", "c2b"].forEach(id => $(id).cursorAt && $(id).cursorAt(playT));
+  PLOTS.forEach(id => $(id).cursorAt && $(id).cursorAt(playT));
   const t = shown.t; let i = 0; while (i < t.length - 1 && t[i] < playT) i++;
   const a = shown.axes[$("axis").value];
-  $("now").textContent = `${playT.toFixed(1)} s · ${M.segments[segAt(playT)].label} · PMI ${f(shown.pmi[i])} · ${$("axis").value}: vehicle ${f(a.vehicle[i])}, simulator ${f(a.sim[i])}` +
+  $("now").textContent = `${playT.toFixed(1)} s · ${res.segment_list[segAt(playT)].label} · PMI ${f(shown.pmi[i])} · ${$("axis").value}: vehicle ${f(a.vehicle[i])}, simulator ${f(a.sim[i])}` +
     (a.tripod ? ` · tripod ${a.tripod[i].toFixed(0)} %` : "") + ` · hexapod ${a.hexapod[i].toFixed(0)} %`;
 }
 function tick(now) {
@@ -265,7 +305,7 @@ function tick(now) {
   cursor(); requestAnimationFrame(tick);
 }
 function togglePlay() {
-  playing = !playing; $("play").textContent = playing ? "❚❚ Pause" : "▶ Play lap";
+  playing = !playing; $("play").textContent = playing ? "❚❚ Pause" : "▶ Play";
   if (playing) { if (playT === null) playT = shown.t[0]; last = performance.now(); requestAnimationFrame(tick); }
 }
 
@@ -273,7 +313,7 @@ function drawSweep() {
   if (!sweep) return;
   const p = M.params.find(p => p.key === sweep.key), x = sweep.rows.map(r => r.x), y = sweep.rows.map(r => r.pmi);
   if (y.every(v => v === null)) { $("c3").innerHTML = ""; return; }
-  chart($("c3"), {x, height: height(.14, 100), ymin: "data", minSpan: 1, marker: values[sweep.key], xlabel: `${p.label} (vertical line = current value)`, ylabel: "lap-mean PMI",
+  chart($("c3"), {x, height: height(.14, 100), ymin: "data", minSpan: 1, marker: values[sweep.key], xlabel: `${p.label} (vertical line = current value)`, ylabel: "mean PMI",
     series: [{y, color: "--s1"}], tip: i => `${p.label} = ${+x[i].toFixed(3)}\nPMI ${f(y[i])}\nworst end-stop time ${sweep.rows[i].stop === null ? "-" : sweep.rows[i].stop.toFixed(0) + " %"}`});
 }
 
@@ -288,7 +328,8 @@ async function run() {
   do {
     dirty = false;
     try {
-      res = await post("/run", {values}); $("msg").textContent = ""; drawNumbers(); morphTo(res);
+      res = await post("/run", {values}); $("msg").textContent = ""; gotoList(); drawNumbers();
+      if (mode === "detail") { shown = res; drawPlots(); } else morphTo(res);
     } catch (e) { $("msg").textContent = "Not applied (plots show the last valid setting): " + e.message; }
   } while (dirty);
   busy = false;
@@ -329,29 +370,44 @@ function build() {
 (async () => {
   M = await (await fetch("/meta")).json();
   values = {...M.defaults};
-  const describe = () => $("where").textContent = `${M.circuit}, ${M.platform}. Loaded from config/${M.loaded_from}; saves to config/${M.save_name}. Tilt rate fixed at 3 deg/s.`;
-  const targets = () => { $("target").innerHTML = [...new Set([0.3, 0.15, 0.1, 0.05, values.target_scale])].sort((a, b) => b - a).map(t => `<option>${t}</option>`).join(""); $("target").value = values.target_scale; };
+  const describe = () => $("where").textContent = `${M.profile} profile, ${M.platform}. Loaded from config/${M.profile}/${M.loaded_from}; saves to config/${M.save_name}. Tilt rate fixed at 3 deg/s.`;
+  const targets = () => { $("target").innerHTML = [...new Set([1, 0.7, 0.5, 0.3, 0.15, 0.1, 0.05, values.target_scale])].sort((a, b) => b - a).map(t => `<option>${t}</option>`).join(""); $("target").value = values.target_scale; };
   describe(); targets();
+  $("limitsnote").textContent = "PMI is a model prediction in multiples of the perception threshold, not a human rating. " +
+    (M.profile === "road" ? "The manoeuvres are ideal kinematics (flat road, no body roll or pitch): they test the algorithm, not what a driver would feel. "
+      : "The lap is reconstructed from OpenF1: no content above about 2 Hz, braking peaks about 0.8x, no banking. ") +
+    "If PMI is not below \"no horizontal translation\", the platform travel is not helping.";
   $("sweepkey").innerHTML = M.params.filter(p => !p.toggle).map(p => `<option value="${p.key}">${p.label}</option>`).join("");
-  const redraw = () => { if (res) { drawNumbers(); drawPlots(); drawSweep(); } };
+  const redraw = () => { if (res) { shown = res; drawNumbers(); drawPlots(); drawSweep(); } };
+  const setMode = m => { mode = m; $("detail").hidden = m !== "detail"; $("overview").hidden = m !== "over";
+    $("vDetail").classList.toggle("on", m === "detail"); $("vOver").classList.toggle("on", m === "over"); redraw(); };
+  $("scenario").innerHTML = M.scenarios.map(n => `<option value="${n}">${n.replaceAll("_", " ")}</option>`).join("");
+  $("export").hidden = M.profile !== "road";
   build(); await run(); runSweep();
+  setMode(M.profile === "road" ? "detail" : "over");
+  $("vOver").onclick = () => setMode("over"); $("vDetail").onclick = () => setMode("detail");
+  $("daxis").onchange = redraw;
+  $("scenario").onchange = () => { values.scenario = $("scenario").value; view = null; playT = null; before = pinned = null; $("pinned").textContent = "";
+    $("daxis").value = values.scenario === "braking" ? "surge" : $("daxis").value === "surge" ? "sway" : $("daxis").value; shown = null; run(); runSweep(); };
+  $("export").onclick = async () => { $("msg").textContent = "Writing records…"; try { const j = await post("/export", {values}); $("msg").textContent = "Records written to " + j.saved; } catch (e) { $("msg").textContent = e.message; } };
   $("sweepkey").onchange = runSweep;
   $("axis").onchange = $("zoom").onchange = redraw;
   $("play").onclick = togglePlay;
-  ["c1", "c2a", "c2b"].forEach(id => attachZoom($(id)));
+  PLOTS.forEach(id => attachZoom($(id)));
   const middle = () => { const [a, b] = view || lapSpan(); return (a + b) / 2; };
   $("zin").onclick = () => zoomAt(middle(), 0.6);
   $("zout").onclick = () => zoomAt(middle(), 1 / 0.6);
   $("zfull").onclick = () => setView(...lapSpan());
-  $("goto").innerHTML = `<option value="">Zoom to…</option>` + M.segments.map((g, k) => `<option value="${k}">${g.label} (${g.t0.toFixed(0)} s)</option>`).join("");
-  $("goto").onchange = () => { const g = M.segments[+$("goto").value]; if ($("goto").value !== "") setView(g.t0 - 1, g.t1 + 1); $("goto").value = ""; };
+  gotoList = () => $("goto").innerHTML = `<option value="">Zoom to…</option>` + res.segment_list.map((g, k) => `<option value="${k}">${g.label} (${g.t0.toFixed(0)} s)</option>`).join("");
+  gotoList();
+  $("goto").onchange = () => { const g = res.segment_list[+$("goto").value]; if ($("goto").value !== "") setView(g.t0 - 1, g.t1 + 1); $("goto").value = ""; };
   const load = v => {                // replace all values; curves for another target are not comparable, so drop them
     if (v.target_scale !== values.target_scale) { before = pinned = null; $("pinned").textContent = ""; } else before = res;
-    values = {...v}; touched = Date.now(); targets(); build(); run(); runSweep();
+    values = {scenario: values.scenario, ...v, scenario: values.scenario}; touched = Date.now(); targets(); build(); run(); runSweep();
   };
   $("reset").onclick = () => load(M.defaults);
   $("factory").onclick = () => load(M.factory);
-  $("target").onchange = () => { const t = +$("target").value; load({...values, target_scale: t, "scale.translational.0": t, "scale.translational.1": t, "scale.translational.2": t}); };
+  $("target").onchange = () => { const t = +$("target").value; load({...values, target_scale: t, "scale.translational.0": t, "scale.translational.1": t, "scale.translational.2": t, ...(M.profile === "road" ? {"tilt.gain.0": Math.min(t, 0.5), "tilt.gain.1": Math.min(t, 0.5)} : {})}); };
   $("pin").onclick = () => { pinned = res; $("pinned").textContent = `Pinned: PMI ${f(res.mean)}`; redraw(); };
   $("unpin").onclick = () => { pinned = null; $("pinned").textContent = ""; redraw(); };
   $("save").onclick = async () => { try { const j = await post("/save", {values}); $("msg").textContent = "Saved to " + j.saved; M.defaults = {...values}; M.loaded_from = M.save_name; describe(); build(); } catch (e) { $("msg").textContent = e.message; } };

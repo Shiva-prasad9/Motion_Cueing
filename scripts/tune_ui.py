@@ -1,10 +1,12 @@
 """Local tuning UI for the classical washout.
 
-Usage: python scripts/tune_ui.py [circuit] [--port 8050] [--local]
+Usage: python scripts/tune_ui.py [--profile road|f1] [--port 8050] [--local]
 then open http://127.0.0.1:8050. Serves on this machine only.
 
---local uses config/platform.local.yaml (private). Values are then saved to the git-ignored
-config/washout.local.yaml; otherwise to config/f1/washout.tuned.yaml. config/f1/washout.yaml is never overwritten.
+road (default): the generated test manoeuvres. f1: reconstructed laps in data/motion/.
+--local uses config/platform.local.yaml (private); values are then saved to the git-ignored
+config/<profile>/washout.local.yaml, otherwise to config/<profile>/washout.tuned.yaml.
+config/<profile>/washout.yaml is never overwritten.
 """
 from __future__ import annotations
 
@@ -18,10 +20,13 @@ from pathlib import Path
 import numpy as np
 import yaml
 
-from mcue.cueing import limit_array, load_platform, run_washout, washout_config_from_dict
+from mcue.cueing import limit_array, load_platform, load_profile, run_washout, washout_config_from_dict
+from mcue.evaluation.metrics import detail
+from mcue.evaluation.report import export
 from mcue.motion_input import MotionInput
 from mcue.evaluation.perception import incongruence, load_perception_config
-from mcue.evaluation.segments import segment_lap
+from mcue.evaluation.segments import Segment, segment_lap
+from mcue.sources.road import manoeuvres
 
 ROOT = Path(__file__).resolve().parents[1]
 PAGE = Path(__file__).with_suffix(".html")
@@ -61,36 +66,60 @@ PARAMS = [
 
 
 class App:
-    def __init__(self, circuit: str, local: bool):
-        self.circuit, self.local = circuit, local
-        self.mi = MotionInput.load(ROOT / "data" / "motion" / f"openf1_{circuit}.npz")
+    def __init__(self, profile: str, local: bool):
+        self.profile, self.local = profile, local
+        if profile == "road":
+            self.scenarios = list(manoeuvres.MANOEUVRES)
+        else:
+            self.scenarios = [p.stem.removeprefix("openf1_") for p in sorted((ROOT / "data" / "motion").glob("openf1_*.npz"))
+                              if p.stem.count("_") == 1]
+        if not self.scenarios:
+            raise SystemExit("no motion files; run scripts/f1/make_motion_circuits.py first")
         self.platform_name = "platform.local.yaml" if local else "platform.generic.yaml"
         self.lim = load_platform(path=ROOT / "config" / self.platform_name)
         self.limits = limit_array(self.lim)
         self.pcfg = load_perception_config()
-        # factory = washout.yaml with both stroke protections on (ladder step 3); base = the saved values if there are any
-        self.factory = yaml.safe_load((ROOT / "config" / "f1" / "washout.yaml").read_text())
-        self.factory["washout"]["centring"] = True
-        self.factory["soft_scaling"]["enabled"] = True
+        # factory = washout.yaml (F1: both stroke protections on); base = the saved values if there are any
+        self.factory = load_profile(profile)
+        if profile == "f1":
+            self.factory["washout"]["centring"] = True
+            self.factory["soft_scaling"]["enabled"] = True
         saved = self.save_path()
-        self.base = yaml.safe_load(saved.read_text()) if saved.exists() else self.factory
+        self.base = load_profile(profile, saved) if saved.exists() else self.factory
         self.loaded_from = saved.name if saved.exists() else "washout.yaml"
-        self.segments = segment_lap(self.mi)
         th = self.pcfg["thresholds"]
         self.thr = np.array([th["translational_mps2"]] * 3 + [np.radians(th["rotational_dps"])] * 3)
-        self.rest_cache = {}
+        self.cache = {}
+
+    def scenario(self, values: dict) -> tuple:
+        """(name, MotionInput, segments) of the chosen manoeuvre or lap."""
+        name = values.get("scenario") or self.scenarios[0]
+        if name not in self.scenarios:
+            raise ValueError(f"unknown scenario {name}")
+        if name not in self.cache:
+            if self.profile == "road":
+                mi = manoeuvres.build(name)
+                segs = [Segment(a, b, "road", label) for a, b, label in mi.meta["segments"]]
+                segs[-1].t1 = float(mi.t[-1])
+            else:
+                mi = MotionInput.load(ROOT / "data" / "motion" / f"openf1_{name}.npz")
+                segs = segment_lap(mi)
+            self.cache[name] = (mi, segs, {})
+        return (name, *self.cache[name][:2])
 
     def target(self, values: dict) -> float:
         """Share of the car's forces the simulator is asked to reproduce (the PMI reference scale)."""
-        t = float(values.get("target_scale", self.base.get("target_scale", self.pcfg["reference_scale"]["translational"][0])))
+        t = float(values.get("target_scale", self.base.get("target_scale", self.factory["target_scale"])))
         if not 0.0 < t <= 1.0:
             raise ValueError("target scale must be in (0, 1]")
         return t
 
-    def rest(self, target: float) -> dict:
-        if target not in self.rest_cache:
-            self.rest_cache[target] = incongruence(self.mi, None, self.pcfg, [target] * 3)
-        return self.rest_cache[target]
+    def rest(self, values: dict) -> dict:
+        name, mi, _ = self.scenario(values)
+        cache, target = self.cache[name][2], self.target(values)
+        if target not in cache:
+            cache[target] = incongruence(mi, None, self.pcfg, [target] * 3)
+        return cache[target]
 
     def config_dict(self, values: dict) -> dict:
         d = copy.deepcopy(self.base)
@@ -107,20 +136,20 @@ class App:
                 node[p["path"][-1]][p["index"]] = v
         return d
 
-    def defaults(self, source: dict | None = None) -> dict:
-        out = {"target_scale": self.target({})}
-        if source is not None:
-            out["target_scale"] = self.pcfg["reference_scale"]["translational"][0]
+    def defaults(self, source: dict) -> dict:
+        out = {"target_scale": float(source.get("target_scale", self.factory["target_scale"]))}
         for p in PARAMS:
-            node = self.base if source is None else source
+            node = source
             for k in p["path"]:
                 node = node[k]
             out[p["key"]] = node if p["index"] is None else node[p["index"]]
         return out
 
-    def score(self, d: dict, target: float | None = None):
-        out = run_washout(self.mi, washout_config_from_dict(d), self.lim)
-        return out, incongruence(self.mi, out, self.pcfg, None if target is None else [target] * 3)
+    def score(self, values: dict, d: dict | None = None):
+        d = d or self.config_dict(values)
+        mi = self.scenario(values)[1]
+        out = run_washout(mi, washout_config_from_dict(d), self.lim)
+        return out, incongruence(mi, out, self.pcfg, [self.target(values)] * 3)
 
     def stops(self, out) -> list[float]:
         """Percent of the lap within 5 % of the end stop, for tripod x, y and hexapod x, y, z."""
@@ -128,24 +157,32 @@ class App:
         return [float(100 * (np.abs(pos[:, i]) > 0.95 * self.limits[i, 0]).mean()) for i in (0, 1, 3, 4, 5)]
 
     def meta(self) -> dict:
-        return dict(circuit=self.circuit, platform=self.platform_name, params=PARAMS, defaults=self.defaults(),
+        return dict(profile=self.profile, platform=self.platform_name, params=PARAMS,
+                    scenarios=self.scenarios, defaults=dict(self.defaults(self.base), scenario=self.scenarios[0]),
                     factory=self.defaults(self.factory), loaded_from=self.loaded_from,
-                    segments=[dict(t0=s.t0, t1=s.t1, label=s.label) for s in self.segments],
-                    save_name=self.save_path().name,
+                    save_name=f"{self.profile}/{self.save_path().name}",
                     # stroke of the nine platform axes (AXES order), metres or degrees, for the limit lines
                     strokes=[float(np.degrees(v)) if i in (2, 6, 7, 8) else float(v) for i, v in enumerate(self.limits[:, 0])])
 
     def run(self, values: dict) -> dict:
-        d, target = self.config_dict(values), self.target(values)
-        rest = self.rest(target)
-        out, r = self.score(d, target)
+        d = self.config_dict(values)
+        name, mi, segments = self.scenario(values)
+        rest = self.rest(values)
+        out, r = self.score(values, d)
         still = copy.deepcopy(d)
         still["soft_scaling"] = {"enabled": True, "knee_mps2": 1e-6}     # horizontal translation switched off
-        _, no_trans = self.score(still, target)
+        _, no_trans = self.score(values, still)
         pos = np.column_stack([out["tripod"], out["hexapod"]]) / self.limits[:, 0] * 100
         cut = lambda x: np.round(x[::STEP], 3).tolist()
-        seg_mean = [float(r["pmi"][(r["t"] >= s.t0) & (r["t"] < s.t1)].mean()) for s in self.segments]
-        seg_rest = [float(rest["pmi"][(r["t"] >= s.t0) & (r["t"] < s.t1)].mean()) for s in self.segments]
+        mean_in = lambda x, s: float(x[(r["t"] >= s.t0) & (r["t"] < s.t1)].mean())
+        seg_mean = [mean_in(r["pmi"], s) for s in segments]
+        seg_rest = [mean_in(rest["pmi"], s) for s in segments]
+        views = {}
+        for axis, v in detail(mi, out, d, self.limits, self.target(values)).items():
+            views[axis] = dict(unit=v["unit"], target=cut(v["target"]), sim=cut(v["sim"]), gain=cut(v["gain"]),
+                               car_angle=None if v["car_angle"] is None else cut(v["car_angle"]),
+                               motion=[dict(name=m["name"], y=cut(m["y"]), limit=m["limit"]) for m in v["motion"]],
+                               peak_ratio=v["peak_ratio"], shift_s=v["shift_s"], corr=v["corr"])
         table = []
         for i, name in enumerate(("surge", "sway", "heave", "roll", "pitch", "yaw")):
             v, s = r["perceived_vehicle"][:, i], r["perceived_sim"][:, i]
@@ -161,7 +198,8 @@ class App:
             axes[name] = dict(vehicle=cut(r["perceived_vehicle"][:, col] / self.thr[col] - (9.80665 / self.thr[col] if col == 2 else 0) * self.pcfg["vestibular"]["oto_kappa"]),
                               sim=cut(r["perceived_sim"][:, col] / self.thr[col] - (9.80665 / self.thr[col] if col == 2 else 0) * self.pcfg["vestibular"]["oto_kappa"]),
                               tripod=None if cols[0] is None else cut(pos[:, cols[0]]), hexapod=cut(pos[:, cols[1]]))
-        return dict(t=cut(r["t"]), pmi=cut(r["pmi_smooth"]), rest=cut(rest["pmi_smooth"]),
+        return dict(scenario=name, detail=views, segment_list=[dict(t0=s.t0, t1=s.t1, label=s.label) for s in segments],
+                    t=cut(r["t"]), pmi=cut(r["pmi_smooth"]), rest=cut(rest["pmi_smooth"]),
                     mean=r["mean"], rms=r["rms"], rest_mean=rest["mean"], no_trans_mean=no_trans["mean"],
                     segments=seg_mean, segments_rest=seg_rest, stops=self.stops(out), axes=axes, table=table, tilt=tilt)
 
@@ -171,24 +209,31 @@ class App:
         rows = []
         for x in xs:
             try:
-                out, r = self.score(self.config_dict({**values, key: float(x)}), self.target(values))
+                out, r = self.score({**values, key: float(x)})
                 rows.append(dict(x=float(x), pmi=r["mean"], stop=max(self.stops(out))))
             except ValueError:      # combination not allowed (e.g. lower crossover above upper)
                 rows.append(dict(x=float(x), pmi=None, stop=None))
         return dict(key=key, rows=rows)
 
     def save_path(self) -> Path:
-        return ROOT / "config" / "f1" / ("washout.local.yaml" if self.local else "washout.tuned.yaml")
+        return ROOT / "config" / self.profile / ("washout.local.yaml" if self.local else "washout.tuned.yaml")
 
     def save(self, values: dict) -> dict:
         d, target = self.config_dict(values), self.target(values)
         d["target_scale"] = target
-        _, r = self.score(d, target)
-        head = (f"# Hand-tuned classical washout, saved {date.today()} by scripts/tune_ui.py\n"
-                f"# circuit {self.circuit}, {self.platform_name}, tilt rate {d['tilt_rate_max_dps']} deg/s: lap-mean PMI {r['mean']:.2f} (platform at rest {self.rest(target)['mean']:.2f}), target scale {target}\n")
+        head = (f"# Hand-tuned classical washout ({self.profile}), saved {date.today()} by scripts/tune_ui.py\n"
+                f"# {self.platform_name}, tilt rate {d['tilt_rate_max_dps']} deg/s, target scale {target}\n")
         self.save_path().write_text(head + yaml.safe_dump(d, sort_keys=False))
         self.base, self.loaded_from = d, self.save_path().name
         return dict(saved=str(self.save_path().relative_to(ROOT)))
+
+    def export(self, values: dict) -> dict:
+        if self.profile != "road":
+            raise ValueError("export records the road manoeuvres; start the UI with --profile road")
+        d = self.config_dict(values)
+        d["target_scale"] = self.target(values)
+        path = export(d, source="the values shown in the tuning UI")
+        return dict(saved=str(path.relative_to(ROOT)))
 
 
 def handler(app: App, port: int):
@@ -228,6 +273,8 @@ def handler(app: App, port: int):
                     return self._json(app.run(req["values"]))
                 if self.path == "/sweep":
                     return self._json(app.sweep(req["values"], req["key"]))
+                if self.path == "/export":
+                    return self._json(app.export(req["values"]))
                 if self.path == "/save":
                     return self._json(app.save(req["values"]))
                 self._json({"error": "not found"}, 404)
@@ -239,12 +286,12 @@ def handler(app: App, port: int):
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("circuit", nargs="?", default="interlagos")
+    ap.add_argument("--profile", choices=("road", "f1"), default="road")
     ap.add_argument("--port", type=int, default=8050)
     ap.add_argument("--local", action="store_true", help="use the private platform.local.yaml")
     a = ap.parse_args()
-    app = App(a.circuit, a.local)
-    print(f"Washout tuning UI: http://127.0.0.1:{a.port}  ({a.circuit}, {app.platform_name}). Ctrl+C to stop.")
+    app = App(a.profile, a.local)
+    print(f"Washout tuning UI: http://127.0.0.1:{a.port}  ({a.profile}, {app.platform_name}). Ctrl+C to stop.")
     ThreadingHTTPServer(("127.0.0.1", a.port), handler(app, a.port)).serve_forever()
 
 

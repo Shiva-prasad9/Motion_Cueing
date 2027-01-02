@@ -1,0 +1,30 @@
+# Classical washout for road-car manoeuvres: UNTUNED starting values.
+# Differences from the F1 profile: forces scaled by 0.5 (the thesis calls 0.4-0.75 acceptable for road vehicles),
+# tilt fed with the same 0.5, centring on, soft scaling off.
+target_scale: 0.5
+scale:
+  translational: [0.5, 0.5, 0.5]     # surge, sway, heave
+  rotational:    [1.0, 1.0, 1.0]     # roll, pitch, yaw rate
+soft_scaling:                        # ours (ladder step 3): compress large horizontal demand before the divider
+  enabled: false
+  knee_mps2: 1.85                    # output ceiling = tripod stroke 0.75 m x (2 pi 0.25 Hz)^2, generic platform; not tuned
+divider:
+  order: 1                           # thesis sections 3.2/3.4/3.7: first-order divider; the washout below is second order (total third order to position)
+  complementary: true                # thesis: complementary filters (low + band + high = input). false = independent filters (our earlier variant)
+  f_low_hz: 0.25                     # tilt low-pass / lower tripod edge: tripod can render k~0.3 of median demand from here
+  f_high_hz: 0.7                     # hexapod takes over: tripod and hexapod capability cross near 0.6 Hz
+  f_heave_hz: 0.15                   # hexapod can render k>=1 of heave demand above ~0.16 Hz
+washout:
+  order: 2
+  tripod_hz: 0.06
+  hexapod_hz: 0.25
+  rotational_hz: 0.3
+  centring: true                    # ours: washout acts on the actual platform state, so it returns to centre after clipping (ladder step 2)
+  zeta: 0.7071                       # damping ratio, used only with centring (0.7071 = same filter as the Butterworth washout)
+yaw_divider_hz: 0.5
+tilt:                                # separate tilt gain on the raw force is ours (the thesis feeds tilt from the scaled low-pass)
+  gain: [0.5, 0.5]               # surge->pitch, sway->roll; ~ the largest k the 3 deg/s tilt rate allows (placeholder rate)
+  soft_limit: true                   # tanh compression instead of a hard clip at the hexapod angle limit
+tilt_rate_max_dps: 3.0               # PLACEHOLDER until confirmed from a source
+tripod_enabled: true
+limit_brake_fraction: 0.9            # ours: share of the acceleration limit used to stop before an end stop
