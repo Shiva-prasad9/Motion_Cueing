@@ -26,5 +26,7 @@ tilt:                                # separate tilt gain on the raw force is ou
   gain: [0.5, 0.5]               # surge->pitch, sway->roll; ~ the largest k the 3 deg/s tilt rate allows (placeholder rate)
   soft_limit: true                   # tanh compression instead of a hard clip at the hexapod angle limit
 tilt_rate_max_dps: 3.0               # PLACEHOLDER until confirmed from a source
+tilt_acc_max_dps2: 6.0               # ours: tilt speed cannot change instantly; ASSUMED value, pending a source
 tripod_enabled: true
 limit_brake_fraction: 0.9            # ours: share of the acceleration limit used to stop before an end stop
+limit_smooth_s: 0.15                 # ours: how gradually the end-stop limiter engages (s)

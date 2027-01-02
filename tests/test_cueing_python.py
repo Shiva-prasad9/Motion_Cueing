@@ -2,7 +2,9 @@ import numpy as np
 import pytest
 
 pytest.importorskip("mcue._core")
+from mcue import _core
 from mcue.cueing import load_platform, load_washout_config, run_washout, limit_array
+from mcue.paths import CONFIG
 from mcue.motion_input import from_kinematics, G
 
 
@@ -106,3 +108,46 @@ def test_bad_shapes_rejected():
     from mcue import _core
     with pytest.raises(Exception):
         _core.ClassicalWashout(w, load_platform()).run(np.zeros((5, 2)), np.zeros((5, 3)), 0.01)
+
+
+def _random_drive(settings_overrides, seed=0, n=30000):
+    """Random steps far beyond the platform: the hardest case for the limiters."""
+    rng = np.random.default_rng(seed)
+    f = np.repeat(rng.uniform(-30, 30, (n // 50, 3)), 50, axis=0)
+    f[:, 2] += 9.80665
+    w = np.repeat(rng.uniform(-2, 2, (n // 50, 3)), 50, axis=0)
+    cfg = load_washout_config(**settings_overrides)
+    cfg.fs_hz = 100.0
+    limits = load_platform(path=CONFIG / "platform.generic.yaml")
+    return _core.ClassicalWashout(cfg, limits).run(f, w, 0.01), limit_array(limits)
+
+
+def test_stroke_speed_and_acceleration_hold_without_impulses():
+    out, lim = _random_drive({})
+    cols = [0, 1, 3, 4, 5]          # translation axes
+    pos = np.column_stack([out["tripod"], out["hexapod"]])[:, cols]
+    vel = np.diff(pos, axis=0) * 100
+    acc = np.diff(vel, axis=0) * 100
+    assert np.all(np.abs(pos).max(axis=0) <= lim[cols, 0] + 1e-9)
+    assert np.all(np.abs(vel).max(axis=0) <= lim[cols, 1] + 1e-6)
+    assert np.all(np.abs(acc).max(axis=0) <= lim[cols, 2] + 1e-6)     # a position clamp would show up here
+
+
+def test_end_stop_braking_builds_up_gradually():
+    n = 600
+    f = np.zeros((n, 3)) + [0.0, 0.0, 9.80665]
+    f[100:, 1] = 8.0                # step in sway demand that runs the platforms into their stops
+    cfg = load_washout_config()
+    cfg.fs_hz, cfg.k_tilt = 100.0, [0.0, 0.0]
+    limits = load_platform(path=CONFIG / "platform.generic.yaml")
+    out = _core.ClassicalWashout(cfg, limits).run(f, np.zeros((n, 3)), 0.01)
+    for y, a_max in ((out["tripod"][:, 1], limits.tripod[1].acc), (out["hexapod"][:, 1], limits.hexapod[1].acc)):
+        acc = np.diff(y, 2) * 1e4
+        assert np.abs(np.diff(acc[102:])).max() < 0.5 * a_max          # no step in acceleration after the input step
+
+
+def test_tilt_speed_cannot_change_instantly():
+    out, _ = _random_drive({})
+    rate = np.diff(out["tilt"], axis=0) * 100
+    assert np.abs(rate).max() <= np.radians(3.0) + 1e-9
+    assert np.abs(np.diff(rate, axis=0) * 100).max() <= np.radians(6.0) + 1e-6

@@ -62,6 +62,8 @@ PARAMS = [
     T("soft_scaling.enabled", "Stroke protection", "Soft scaling (ours)", "Compress large horizontal demand before the frequency split."),
     P("soft_scaling.knee_mps2", "Stroke protection", "Soft-scaling ceiling (m/s2)", 0.1, 6.0, 0.05, "Only with soft scaling. Demand never exceeds this; small demand passes unchanged."),
     P("limit_brake_fraction", "Stroke protection", "End-stop braking strength", 0.1, 0.9, 0.01, "Share of the acceleration limit used to stop before an end stop. Lower: starts earlier and brakes more gently."),
+    P("limit_smooth_s", "Stroke protection", "End-stop smoothing (s)", 0.02, 0.4, 0.01, "How gradually braking before an end stop builds up. Higher: smoother, but starts earlier and holds the hexapod's speed lower."),
+    P("tilt_acc_max_dps2", "Tilt coordination", "Tilt acceleration limit (deg/s2)", 1.0, 30.0, 0.5, "How fast the tilt speed may change (assumed 6). Lower: smoother roll and pitch, but more lag."),
 ]
 
 

@@ -5,6 +5,7 @@ default:
   travel: 0.05          # mean squared platform position, as share of stroke
   velocity: 0.02        # mean squared platform velocity, as share of the velocity limit
   end_stop: 2.0         # share of the time an axis spends within 5 % of its end stop (worst axis)
+  jerk: 1.0             # squared excess over the jerk limit (evaluation/metrics.py), summed over axes, time mean
 manoeuvres: {}          # e.g.  u_turn: {axes: {yaw: 0.5}, end_stop: 4.0}
 
 # Parameters the optimiser may change: [lower, upper, "log" for frequencies]. Everything else stays as in
@@ -20,7 +21,7 @@ parameters:
   washout.tripod_hz:     [0.02, 1.0, log]
   washout.hexapod_hz:    [0.02, 1.5, log]
   washout.rotational_hz: [0.02, 1.5, log]
-  washout.zeta:          [0.3, 2.0]
+  washout.zeta:          [0.5, 2.0]
   yaw_divider_hz:        [0.05, 3.0, log]
   limit_brake_fraction:  [0.1, 0.9]
 search: {population_per_parameter: 20, generations: 150, seed: 1}

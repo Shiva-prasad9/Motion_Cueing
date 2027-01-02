@@ -183,3 +183,10 @@ Consequence for step 4: with `reference_scaled`, k_f also scales the reference, 
 * **Correction to 12.2:** Monza and Spa are not fully untouched test circuits: the crossover and washout values of section 4c came from the median demand of all three circuits (with the earlier third-order divider). State this beside any test result.
 
 **Tuning tool:** `python scripts/tune_ui.py` (local web page). Saves to `config/f1/washout.tuned.yaml`.
+
+### 12.6 Smoother limiters (*ours*, 2027-01-02, found on the road manoeuvres)
+The end-stop limiter switched its braking on in one step and the tilt speed could change instantly. Both are now
+gradual (`docs/architecture.md`, Smoothness). This changes every result computed with the washout: the Interlagos
+classical baseline moved from PMI 23.86 to 22.89 (platform at rest 23.79). Figures and `classical_baseline.md` were
+regenerated; the F1 mechanics and platform figures now run with centring on. Numbers quoted in sections 12.1-12.5 are
+from before this change and were not recomputed.

@@ -9,20 +9,20 @@ PMI is over the whole manoeuvre and all axes; compare it with the platform at re
 
 | Manoeuvre | Axis | Peak ratio | Shift (s) | Correlation | PMI | PMI at rest | Figure |
 |---|---|---|---|---|---|---|---|
-| single lane change | sway | 0.52 | -0.24 | 0.69 | 0.93 | 0.96 | [figure](figures/single_lane_change.png) |
-| single lane change | roll | 1.99 | +0.24 | 0.43 | 0.93 | 0.96 | [figure](figures/single_lane_change.png) |
-| single lane change | yaw | 0.77 | -0.55 | 0.15 | 0.93 | 0.96 | [figure](figures/single_lane_change.png) |
-| double lane change | sway | 0.58 | -0.24 | 0.67 | 1.30 | 1.41 | [figure](figures/double_lane_change.png) |
-| double lane change | roll | 2.02 | +0.20 | 0.45 | 1.30 | 1.41 | [figure](figures/double_lane_change.png) |
-| double lane change | yaw | 0.77 | -0.55 | 0.18 | 1.30 | 1.41 | [figure](figures/double_lane_change.png) |
-| slalom | sway | 0.94 | -0.63 | 0.37 | 3.11 | 3.10 | [figure](figures/slalom.png) |
-| slalom | roll | 1.76 | +1.17 | -0.21 | 3.11 | 3.10 | [figure](figures/slalom.png) |
-| slalom | yaw | 0.67 | -0.88 | -0.01 | 3.11 | 3.10 | [figure](figures/slalom.png) |
-| u turn | sway | 0.80 | +0.41 | 0.84 | 3.57 | 4.33 | [figure](figures/u_turn.png) |
-| u turn | roll | 2.45 | +1.25 | 0.62 | 3.57 | 4.33 | [figure](figures/u_turn.png) |
+| single lane change | sway | 0.56 | +2.00 | 0.35 | 1.10 | 0.96 | [figure](figures/single_lane_change.png) |
+| single lane change | roll | 1.51 | +1.45 | 0.11 | 1.10 | 0.96 | [figure](figures/single_lane_change.png) |
+| single lane change | yaw | 0.77 | -0.55 | 0.15 | 1.10 | 0.96 | [figure](figures/single_lane_change.png) |
+| double lane change | sway | 0.61 | +2.00 | 0.33 | 1.53 | 1.41 | [figure](figures/double_lane_change.png) |
+| double lane change | roll | 1.56 | +1.42 | 0.12 | 1.53 | 1.41 | [figure](figures/double_lane_change.png) |
+| double lane change | yaw | 0.77 | -0.55 | 0.18 | 1.53 | 1.41 | [figure](figures/double_lane_change.png) |
+| slalom | sway | 0.45 | -0.59 | 0.44 | 3.07 | 3.10 | [figure](figures/slalom.png) |
+| slalom | roll | 1.49 | +1.35 | -0.38 | 3.07 | 3.10 | [figure](figures/slalom.png) |
+| slalom | yaw | 0.67 | -0.88 | -0.01 | 3.07 | 3.10 | [figure](figures/slalom.png) |
+| u turn | sway | 0.80 | +0.39 | 0.84 | 3.57 | 4.33 | [figure](figures/u_turn.png) |
+| u turn | roll | 2.46 | +1.24 | 0.63 | 3.57 | 4.33 | [figure](figures/u_turn.png) |
 | u turn | yaw | 0.25 | -1.28 | -0.24 | 3.57 | 4.33 | [figure](figures/u_turn.png) |
-| chicane | sway | 1.22 | +2.00 | 0.10 | 4.08 | 3.36 | [figure](figures/chicane.png) |
-| chicane | roll | 1.56 | +1.47 | 0.29 | 4.08 | 3.36 | [figure](figures/chicane.png) |
+| chicane | sway | 0.58 | +2.00 | 0.03 | 4.08 | 3.36 | [figure](figures/chicane.png) |
+| chicane | roll | 1.48 | +1.50 | 0.29 | 4.08 | 3.36 | [figure](figures/chicane.png) |
 | chicane | yaw | 0.51 | -1.70 | -0.24 | 4.08 | 3.36 | [figure](figures/chicane.png) |
-| braking | surge | 1.42 | +2.00 | 0.60 | 2.01 | 3.17 | [figure](figures/braking.png) |
-| braking | pitch | 2.91 | +1.56 | 0.49 | 2.01 | 3.17 | [figure](figures/braking.png) |
+| braking | surge | 0.71 | +2.00 | 0.68 | 2.03 | 3.17 | [figure](figures/braking.png) |
+| braking | pitch | 2.77 | +1.55 | 0.46 | 2.03 | 3.17 | [figure](figures/braking.png) |

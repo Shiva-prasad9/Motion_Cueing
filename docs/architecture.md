@@ -36,10 +36,19 @@ gain, and a braking-distance limiter.
 
 ## Offline optimisation
 `src/mcue/optimisation/` scores a whole manoeuvre with one cost (error relative to no motion, plus travel,
-velocity and end-stop penalties) and searches the washout parameters globally. Weights (per manoeuvre if wanted)
+velocity, end-stop and jerk penalties) and searches the washout parameters globally. Weights (per manoeuvre if wanted)
 and parameter bounds are in `config/road/cost.yaml`; `python scripts/optimise.py` writes the sets to
 `config/road/optimised/` and the comparison to `docs/road/optimisation.md`. The parameters are constant during a
 run. The online counterpart, adaptive washout, is not built yet.
+
+## Smoothness (ours)
+- **End stops:** the allowed speed towards a stop falls with the remaining stroke and the acceleration bound follows
+  it with time constant `limit_smooth_s`, so braking builds up gradually. On the short-stroke hexapod this also lowers
+  the top speed near centre.
+- **Tilt:** besides the tilt speed (3 deg/s), its rate of change is limited (`tilt_acc_max_dps2`, 6 deg/s2, assumed,
+  pending a source).
+- **Jerk measure:** the simulator signal changing faster than 1.5 x the car's fastest change on that axis, with a
+  floor (`evaluation/metrics.py`). A project definition, not a perception standard; used in plots and in the cost.
 
 ## Extending
 - **New manoeuvre:** add a builder in `sources/road/manoeuvres.py` (a list of phases) and its parameters in

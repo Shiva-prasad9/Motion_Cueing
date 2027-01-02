@@ -47,7 +47,8 @@ PYBIND11_MODULE(_core, m) {
       .def_readwrite("centring", &WashoutConfig::centring).def_readwrite("wo_zeta", &WashoutConfig::wo_zeta).def_readwrite("limit_brake_fraction", &WashoutConfig::limit_brake_fraction)
       .def_readwrite("soft_scaling", &WashoutConfig::soft_scaling).def_readwrite("soft_knee", &WashoutConfig::soft_knee).def_readwrite("f_yaw_hz", &WashoutConfig::f_yaw_hz)
       .def_readwrite("k_tilt", &WashoutConfig::k_tilt).def_readwrite("tilt_soft_limit", &WashoutConfig::tilt_soft_limit)
-      .def_readwrite("tilt_rate_max", &WashoutConfig::tilt_rate_max).def_readwrite("tripod_enabled", &WashoutConfig::tripod_enabled);
+      .def_readwrite("tilt_rate_max", &WashoutConfig::tilt_rate_max)
+      .def_readwrite("tilt_acc_max", &WashoutConfig::tilt_acc_max).def_readwrite("limit_smooth_s", &WashoutConfig::limit_smooth_s).def_readwrite("tripod_enabled", &WashoutConfig::tripod_enabled);
 
   using Arr2 = py::array_t<double, py::array::c_style | py::array::forcecast>;
   py::class_<ClassicalWashout>(m, "ClassicalWashout")

@@ -10,6 +10,7 @@ from pathlib import Path
 import matplotlib
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
+import numpy as np
 
 from ..cueing import limit_array, load_platform, load_washout_config, run_washout, washout_config_from_dict
 from ..paths import CONFIG, DOCS
@@ -30,10 +31,15 @@ def _figure(name, mi, axes, data, path):
         a[0].set_ylabel(d["unit"])
         if d["car_angle"] is not None:
             a[1].plot(mi.t, d["car_angle"], "--", color=CAR, label="car angle (scaled)")
+        curves = [m["y"] for m in d["motion"]] + ([] if d["car_angle"] is None else [d["car_angle"]])
+        reach = max(np.abs(c).max() for c in curves)
         for m, colour in zip(d["motion"], (SIM, SECOND)):
-            a[1].plot(mi.t, m["y"], color=colour, label=m["name"])
-            for sign in (1, -1):
-                a[1].axhline(sign * m["limit"], color=colour, lw=0.9, ls=":")
+            # an end stop far outside the data would flatten the curves: then give its value in the legend instead
+            near = m["limit"] <= 2.0 * reach
+            a[1].plot(mi.t, m["y"], color=colour, label=m["name"] if near else f"{m['name']} (end stop ±{m['limit']:.2f})")
+            if near:
+                for sign in (1, -1):
+                    a[1].axhline(sign * m["limit"], color=colour, lw=0.9, ls=":")
         a[1].set_ylabel("angle (°), dotted = end stop" if d["car_angle"] is not None else "travel (m), dotted = end stop")
         a[2].plot(mi.t, d["gain"], color=SIM)
         a[2].set_ylim(0, 1.1); a[2].set_ylabel("effective gain"); a[2].set_xlabel("time (s)")

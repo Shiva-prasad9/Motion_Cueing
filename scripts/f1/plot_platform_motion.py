@@ -40,7 +40,7 @@ t = np.arange(0, T, 1 / fs); dt = 1 / fs
 A, P, t0 = 1.7, 3.0, 7.0
 a_in = np.where((t > t0) & (t < t0 + P), A * np.sin(2 * np.pi * (t - t0) / P), 0.0)
 v_in = np.cumsum(a_in) * dt; x_in = np.cumsum(v_in) * dt
-cfgA = load_washout_config(profile="f1", **{"k_f": [0.5] * 3}); cfgA.fs_hz = fs
+cfgA = load_washout_config(profile="f1", **{"k_f": [0.5] * 3, "centring": True}); cfgA.fs_hz = fs
 fig, ax = plt.subplots(2, 2, figsize=(13, 7.5), sharex=True)
 for j, (axis, name) in enumerate(((0, "Surge (braking/accelerating)"), (1, "Sway (cornering)"))):
     f = np.zeros((len(t), 3)); f[:, 2] = G; f[:, axis] = a_in
@@ -53,24 +53,24 @@ for j, (axis, name) in enumerate(((0, "Surge (braking/accelerating)"), (1, "Sway
     ax[0, j].set_title(f"({'ab'[j]}) {name}: acceleration, input scaled k=0.5", fontsize=10); ax[1, j].set_xlabel("time (s)")
     ax[0, j].set_ylabel("acceleration (m/s²)"); ax[1, j].set_ylabel("displacement (m)")
     for a in ax[:, j]: a.grid(alpha=.3); a.legend(fontsize=8, loc="upper right")
-fig.suptitle("One sine manoeuvre: does the platform come back to centre?  (untuned parameters)", fontsize=10)
+fig.suptitle("One sine manoeuvre: does the platform come back to centre?  (centring on, untuned parameters)", fontsize=10)
 fig.tight_layout(); fig.savefig(out_dir / "platform_A_manoeuvre.png", dpi=110); plt.close(fig)
 
 # ---------------- Fig B: whole lap
 mi = MotionInput.load(root / "data" / "motion" / f"{stem}.npz"); dtl = 1 / mi.rate_hz
-cfgB = load_washout_config(profile="f1", **{"k_f": [kf_lap] * 3, "k_w": [0.3] * 3})
+cfgB = load_washout_config(profile="f1", **{"k_f": [kf_lap] * 3, "k_w": [0.3] * 3, "centring": True})
 o = run_washout(mi, cfgB, lim); c = combined(o, dtl); t = mi.t
 fig, ax = plt.subplots(4, 1, figsize=(14, 11), sharex=True)
 rows = ((0, "Surge"), (1, "Sway"))
 for r, (axis, name) in enumerate(rows):
     dem = kf_lap * (mi.f_x if axis == 0 else mi.f_y)
     a = ax[2 * r]; a.plot(t, dem, "--", c=K["inp"], lw=1.1, label=f"Demand (scaled k={kf_lap})"); a.plot(t, c["acc"][:, axis], c=K["plat"], lw=1, label="Platform motion (tripod + hexapod)")
-    a.plot(t, c["felt"][:, axis], c=K["felt"], lw=1, label="Felt (motion + tilt)"); a.set_ylabel(f"{name}\nacceleration (m/s²)"); a.legend(ncol=3, fontsize=8, loc="upper right"); a.grid(alpha=.3)
+    a.plot(t, c["felt"][:, axis], c=K["felt"], lw=1, label="Felt (motion + tilt)"); a.set_ylabel(f"{name}\nacceleration (m/s²)"); a.legend(ncol=3, fontsize=8, loc="lower left", bbox_to_anchor=(0, 1.0), frameon=False); a.grid(alpha=.3)
     b = ax[2 * r + 1]; b.plot(t, c["pos"][:, axis], c=K["plat"], lw=1.8, label="Platform combined")
     b.plot(t, c["tri"][:, axis], c=K["tri"], lw=.8, label="  tripod"); b.plot(t, c["hex"][:, axis], c=K["hexa"], lw=.8, label="  hexapod")
     b.axhline(S_comb[axis], c=K["lim"], ls="--", lw=.9, label="combined stroke limit (derated)"); b.axhline(-S_comb[axis], c=K["lim"], ls="--", lw=.9); b.axhline(0, c="k", lw=.5)
-    b.set_ylabel(f"{name}\nposition (m)"); b.legend(ncol=4, fontsize=8, loc="upper right"); b.grid(alpha=.3)
-ax[3].set_xlabel("time in lap (s)"); ax[0].set_title(f"Combined platform motion over the lap  ({stem}; k_f={kf_lap}; untuned)", fontsize=10)
+    b.set_ylabel(f"{name}\nposition (m)"); b.legend(ncol=4, fontsize=8, loc="lower left", bbox_to_anchor=(0, 1.0), frameon=False); b.grid(alpha=.3)
+ax[3].set_xlabel("time in lap (s)"); fig.suptitle(f"Combined platform motion over the lap  ({stem}; k_f={kf_lap}; centring on; untuned)", fontsize=11)
 fig.tight_layout(); fig.savefig(out_dir / "platform_B_lap.png", dpi=110); plt.close(fig)
 
 # ---------------- centre-return metrics

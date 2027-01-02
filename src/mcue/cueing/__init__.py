@@ -36,7 +36,10 @@ def load_platform(derate: float | None = None, path: Path | None = None) -> "_co
 
 def load_profile(profile: str = "road", path: Path | None = None) -> dict:
     """Settings of one vehicle profile (config/<profile>/washout.yaml) as a dict, including target_scale."""
-    return yaml.safe_load((path or CONFIG / profile / "washout.yaml").read_text())
+    d = yaml.safe_load((path or CONFIG / profile / "washout.yaml").read_text())
+    d.setdefault("tilt_acc_max_dps2", 6.0)      # keys added later: files saved earlier do not have them
+    d.setdefault("limit_smooth_s", 0.15)
+    return d
 
 
 def load_washout_config(path: Path | None = None, profile: str = "road", **overrides) -> "_core.WashoutConfig":
@@ -57,6 +60,8 @@ def washout_config_from_dict(d: dict, **overrides) -> "_core.WashoutConfig":
     c.f_yaw_hz = d["yaw_divider_hz"]
     c.k_tilt, c.tilt_soft_limit = d["tilt"]["gain"], d["tilt"]["soft_limit"]
     c.tilt_rate_max = math.radians(d["tilt_rate_max_dps"])
+    c.tilt_acc_max = math.radians(d.get("tilt_acc_max_dps2", 6.0))
+    c.limit_smooth_s = d.get("limit_smooth_s", 0.15)
     c.tripod_enabled = d["tripod_enabled"]
     for k, v in overrides.items():
         setattr(c, k, v)

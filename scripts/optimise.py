@@ -36,7 +36,13 @@ def main():
         (out_dir / f"{name}.yaml").write_text(head + yaml.safe_dump(settings, sort_keys=False))
 
     print("shared set ...", flush=True)
-    shared = optimise(Objective(list(costs.values()), start, space), search, [start, hand])
+    objective = Objective(list(costs.values()), start, space)
+    info, check_info = {}, {}
+    shared = optimise(objective, search, [start, hand], info=info)
+    print("shared set, second seed ...", flush=True)      # an unseeded-by-hand repeat, to see how repeatable the search is
+    check = optimise(objective, dict(search, seed=search["seed"] + 1), [start], info=check_info)
+    if check_info["cost"] < info["cost"]:
+        shared, check, info, check_info = check, shared, check_info, info
     save("shared", shared)
     own = {}
     for n in mis:
@@ -59,9 +65,10 @@ def main():
             rows.append(f"| {n.replace('_', ' ')} | {label} | {t['total']:.2f} | {t['error']:.2f} | {pmi:.2f} | {rest:.2f} | "
                         f"{axis} {d[axis]['corr']:.2f} / {d[axis]['peak_ratio']:.2f} | "
                         f"{second} {d[second]['corr']:.2f} / {d[second]['peak_ratio']:.2f} | {stop:.0f} |")
-    table = ["| Parameter | start | hand-tuned | shared | " + " | ".join(n.replace("_", " ") for n in mis) + " |",
-             "|---" * (len(mis) + 4) + "|"]
-    table += [f"| `{k}` | " + " | ".join(f"{read(s, k):.3g}" for s in (start, hand, shared, *own.values())) + " |" for k in space]
+    table = ["| Parameter | range | start | hand-tuned | shared | shared, other seed | " + " | ".join(n.replace("_", " ") for n in mis) + " |",
+             "|---" * (len(mis) + 6) + "|"]
+    table += [f"| `{k}` | {space[k][0]:g}-{space[k][1]:g} | " +
+              " | ".join(f"{read(s, k):.3g}" for s in (start, hand, shared, check, *own.values())) + " |" for k in space]
     means = ", ".join(f"{k} {np.mean(v):.2f}" for k, v in sums.items())
     text = ["# Offline optimisation of the classical washout (road)", "",
             f"Written {date.today()} by `scripts/optimise.py`; weights and bounds in `config/road/cost.yaml`, generic platform, "
@@ -72,6 +79,10 @@ def main():
             "**Limits:** manoeuvres are idealised and the same six are used to optimise and to report, so nothing here shows",
             "how a set performs on a manoeuvre it has not seen. Scores are model predictions, not human ratings.", "",
             f"Mean J over the six manoeuvres: {means}.", "",
+            f"Repeatability: two searches for the shared set with different random seeds reached J = {info['cost']:.3f} "
+            f"and {check_info['cost']:.3f} ({info['generations']} and {check_info['generations']} generations, "
+            f"limit {search['generations']}). The better one is used. Parameter differences between them show which values "
+            "the cost barely depends on.", "",
             "| Manoeuvre | Parameters | J | error / rest | PMI | PMI at rest | main axis corr / peak | second axis corr / peak | end stop % |",
             "|---" * 9 + "|", *rows, "", "## Parameter values", "", *table]
     (DOCS / "road" / "optimisation.md").write_text("\n".join(text) + "\n")

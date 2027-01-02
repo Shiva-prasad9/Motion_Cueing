@@ -32,11 +32,15 @@ python scripts/run_manoeuvres.py        # figures and table in docs/road/
 
 ## Status (2027-01-02)
 - Classical washout with a live tuning UI, six road-car manoeuvres and result records.
-- Vestibular model and perceived-motion score.
+- Vestibular model and perceived-motion score (PMI).
 - Offline optimisation (`python scripts/optimise.py`): one optimised parameter set beats a platform at rest on all six
-  manoeuvres, and a set per manoeuvre does better still. See `docs/road/optimisation.md`, including its limits.
-- Known weakness of the optimised single set: it mutes peaks and returns to centre slowly.
-- Next: check back-to-back driving, then adaptive washout.
+  manoeuvres, and a set per manoeuvre does better still (`docs/road/optimisation.md`). The hand-tuned set does not
+  (worse than rest on both lane changes and the chicane).
+- Figures per manoeuvre, hand-tuned against optimised: physical signals in `docs/road/comparison/`, perceived signals
+  and PMI over time in `docs/road/perceived/` (`python scripts/plot_comparison.py`).
+- Known weaknesses of the optimised single set: it mutes peaks (about a third of the yaw peak in most turns); the
+  end-stop smoothing and the tilt acceleration limit are our own assumed values.
+- Next: adaptive washout.
 
 ## Limits of what can be claimed
 Scores are model predictions, not human ratings. Road manoeuvres are idealised kinematics. The F1 laps are

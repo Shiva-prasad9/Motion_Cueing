@@ -14,6 +14,11 @@ from .perception import simulator_motion, vehicle_motion
 
 AXES = ("surge", "sway", "heave", "roll", "pitch", "yaw")
 UNITS = ("m/s²", "m/s²", "m/s²", "°/s", "°/s", "°/s")
+# below this target peak the car counts as not moving on that axis and no measures are given (ours)
+NEGLIGIBLE = (0.1, 0.1, 0.1, 0.5, 0.5, 0.5)
+# a jerk (ours, not a perception standard): the simulator signal changes faster than JERK_RATIO x the fastest change
+# of the target on that axis, and faster than the floor (m/s³, then °/s²)
+JERK_RATIO, JERK_FLOOR = 1.5, (3.0, 3.0, 3.0, 20.0, 20.0, 20.0)
 # platform columns (cueing AXES order) that move each axis: (tripod, hexapod)
 PLATFORM_COLUMNS = {"surge": (0, 3), "sway": (1, 4), "heave": (None, 5), "roll": (None, 6), "pitch": (None, 7), "yaw": (2, 8)}
 
@@ -26,10 +31,15 @@ def signals(mi: MotionInput, out: dict, target_scale: float) -> tuple[np.ndarray
     return (np.column_stack([ft - offset, np.degrees(wt)]), np.column_stack([fs - offset, np.degrees(ws)]))
 
 
-def compare(target: np.ndarray, sim: np.ndarray, fs: float, max_lag_s: float = 2.0) -> dict:
+def jerk_limits(target: np.ndarray, fs: float) -> np.ndarray:
+    """Per axis, the rate of change above which the simulator signal counts as a jerk."""
+    return np.maximum(JERK_RATIO * np.abs(np.gradient(target, axis=0)).max(axis=0) * fs, JERK_FLOOR)
+
+
+def compare(target: np.ndarray, sim: np.ndarray, fs: float, max_lag_s: float = 2.0, floor: float = 1e-3) -> dict:
     """Measures for one axis; None where the car does not move on that axis."""
     peak = float(np.abs(target).max())
-    if peak < 1e-3:
+    if peak < floor:
         return dict(peak_ratio=None, shift_s=None, corr=None)
     if sim.std() < 1e-9:
         return dict(peak_ratio=0.0, shift_s=None, corr=None)
@@ -69,5 +79,5 @@ def detail(mi: MotionInput, out: dict, settings: dict, limits: np.ndarray, targe
                                limit=motion[0]["limit"] + motion[1]["limit"])]
         gain = gains[i] * (out["soft_gain"] if axis in ("surge", "sway") else np.ones(len(mi.t)))
         result[axis] = dict(unit=UNITS[i], target=target[:, i], sim=sim[:, i], motion=motion, car_angle=car_angle,
-                            gain=gain, **compare(target[:, i], sim[:, i], mi.rate_hz))
+                            gain=gain, **compare(target[:, i], sim[:, i], mi.rate_hz, floor=NEGLIGIBLE[i]))
     return result

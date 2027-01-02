@@ -2,35 +2,37 @@
 target_scale: 0.5
 scale:
   translational:
-  - 0.932790445417712
-  - 0.14221146136363116
+  - 0.13106623752313706
+  - 0.2047237179235501
   - 0.5
   rotational:
   - 1.0
   - 1.0
-  - 0.1475876718832403
+  - 0.1562488423044463
 soft_scaling:
   enabled: false
   knee_mps2: 1.85
 divider:
   order: 1
   complementary: true
-  f_low_hz: 0.49977725202984336
-  f_high_hz: 1.0191481595582152
+  f_low_hz: 0.48339154430723974
+  f_high_hz: 0.8784702053310915
   f_heave_hz: 0.15
 washout:
   order: 2
-  tripod_hz: 0.030639439299933326
-  hexapod_hz: 1.1726312880848182
-  rotational_hz: 0.02910699488355256
+  tripod_hz: 0.029890967122534036
+  hexapod_hz: 1.4495988708818692
+  rotational_hz: 0.024829487811800267
   centring: true
-  zeta: 0.30352237011931726
-yaw_divider_hz: 0.05017360180188528
+  zeta: 0.5047920504673931
+yaw_divider_hz: 0.05010128607208642
 tilt:
   gain:
-  - 0.37474671377761626
-  - 0.48703440392694775
+  - 0.24525159794680051
+  - 0.47402392860454534
   soft_limit: true
 tilt_rate_max_dps: 3.0
+tilt_acc_max_dps2: 6.0
 tripod_enabled: true
-limit_brake_fraction: 0.45839420091325317
+limit_brake_fraction: 0.5950908001997848
+limit_smooth_s: 0.15

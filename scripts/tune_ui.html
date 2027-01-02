@@ -206,7 +206,7 @@ function drawDetail() {
   const num = (v, unit = "") => v === null ? "-" : v.toFixed(2) + unit;
   const cmp = (key, unit = "") => num(d[key], unit) + (old && old[key] !== null && d[key] !== null && Math.abs(old[key] - d[key]) >= 0.005 ? ` <span class="muted">(was ${num(old[key], unit)})</span>` : "");
   $("measures").innerHTML = `Peak ratio <b>${cmp("peak_ratio")}</b> &nbsp; Time shift <b>${cmp("shift_s", " s")}</b> <span class="muted">(+ = late)</span> &nbsp; Shape correlation <b>${cmp("corr")}</b>`;
-  if (d.peak_ratio === null) $("measures").innerHTML = `<span class="muted">The car has no signal on this axis in this record, so there is nothing to compare. Any simulator motion here is a false cue.</span>`;
+  if (d.peak_ratio === null) $("measures").innerHTML = `<span class="muted">The car signal on this axis is zero or negligible in this record, so no ratios are given. Noticeable simulator motion here is a false cue.</span>`;
   const tip = rows => i => `${r.t[i].toFixed(2)} s  ${r.segment_list[segAt(r.t[i])].label}\n` + rows.map(([n, y]) => `${n} ${f(y[i])}`).join("\n");
   const [lo, hi] = range([d.target, d.sim], 0.1);
   legend("legA", [["car × target scale (dashed)", "--ink2"], ["simulator", "--s1"], ...(old ? [["before / pinned (thin)", "--s2"]] : [])]);

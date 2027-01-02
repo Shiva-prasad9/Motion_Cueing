@@ -72,7 +72,7 @@ for k, sg in enumerate(segs, 1):
     i = min(int(sg.t0 * mi.rate_hz), len(px) - 1)
     ax.plot(px[i], py[i], "o", ms=9, mfc="white", mec=INK, mew=1)
     ax.text(px[i], py[i], str(k), ha="center", va="center", fontsize=6.5, color=INK)
-ax.plot(px[0], py[0], marker="*", ms=13, color=INK, ls="none")
+ax.plot(px[0], py[0], marker="*", ms=24, color=INK, ls="none", zorder=2.5)   # under the segment circles, which overlap it
 ax.set_aspect("equal"); ax.set_xlabel("x (m)"); ax.set_ylabel("y (m)")
 ax.set_title(f"{name.capitalize()}: where the classical washout differs from the vehicle (star = start; numbers = segment starts)", fontsize=10, loc="left")
 ax.text(1.03, 0.98, "\n".join(f"{k:2d}  {sg.label}" for k, sg in enumerate(segs, 1)), transform=ax.transAxes, va="top", fontsize=8, color=INK)

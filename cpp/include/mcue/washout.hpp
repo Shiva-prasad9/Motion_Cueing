@@ -56,6 +56,12 @@ struct WashoutConfig {
   // share of the axis acceleration limit used by the braking-distance limiter before an end stop (ours).
   // Lower = starts braking earlier and more gently. (0, 0.9].
   double limit_brake_fraction{0.9};
+  // how gradually the end-stop limiter engages (ours): time constant of its velocity control, s. The braking
+  // demand then builds up over a few of these instead of switching on in one step.
+  double limit_smooth_s{0.15};
+  // tilt angular-acceleration limit (rad/s^2), so the tilt speed cannot change instantly (ours).
+  // ASSUMED value, pending a source; 0 switches it off.
+  double tilt_acc_max{0.1047};        // 6 deg/s^2
   bool tripod_enabled{true};          // false = hexapod-only baseline (no divider; hexapod takes everything above f_low)
 };
 
@@ -79,7 +85,7 @@ class ClassicalWashout : public CueingAlgorithm {
  private:
   struct Axis {              // acceleration -> velocity -> position, with limits and anti-windup
     double v{0}, x{0};
-    double brake{0.9};
+    double brake{0.9}, smooth{0.05};
     bool step(double a, const AxisLimit& lim, double dt);   // returns true if any limit acted
     // washout about the actual state: a_in minus damping and centring feedback, then step()
     bool step_centred(double a_in, double fc_hz, double zeta, const AxisLimit& lim, double dt);
@@ -90,6 +96,10 @@ class ClassicalWashout : public CueingAlgorithm {
   };
   void set_brake();
   static double rate_limit(double prev, double target, double max_rate, double dt, bool* limited);
+  struct Tilt {              // tilt angle following its target within a speed and an acceleration limit
+    double x{0}, v{0}, last_target{0};
+    bool step(double target, double max_rate, double max_acc, double dt);   // returns true if a limit acted
+  };
 
   WashoutConfig cfg_;
   PlatformLimits lim_;
@@ -104,7 +114,7 @@ class ClassicalWashout : public CueingAlgorithm {
   AngleAxis tri_yaw_, hex_rot_[3];
   Axis yaw_c_[2];                          // centred mode: tripod, hexapod yaw (angles mirrored into the two above)
   double yaw_in_prev_[2]{0, 0};            // previous divided yaw rate, for the acceleration input
-  double tilt_roll_{0}, tilt_pitch_{0};
+  Tilt tilt_[2];                           // roll, pitch
   double out_roll_{0}, out_pitch_{0};
   WashoutInfo info_;
 };

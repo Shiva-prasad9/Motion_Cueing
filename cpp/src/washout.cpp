@@ -14,25 +14,51 @@ std::array<double, 2> ClassicalWashout::rotate_z(double x, double y, double psi)
 }
 
 bool ClassicalWashout::Axis::step(double a, const AxisLimit& lim, double dt) {
-  // Limit the acceleration so that acceleration, velocity AND position limits all hold without impulses:
-  // the velocity may never exceed what can still be braked to rest within the remaining stroke at `brake` x
-  // the acceleration limit (braking-distance limiter). A hard position clamp remains only as a last-resort guard.
+  // Keep acceleration, velocity AND position within limits without jumps in the acceleration (ours).
+  // The largest speed allowed towards an end stop is the one that can still be braked to rest in the remaining
+  // stroke at `brake` x the acceleration limit: sqrt(2 Ab room), turned into room / tp close to the stop so that
+  // the approach ends smoothly. The acceleration is bounded by what steers the velocity to that ceiling with time
+  // constant `smooth`, so the bound is continuous in position and velocity: braking builds up gradually.
   const double A = lim.acc, V = lim.vel, S = lim.stroke, Ab = brake * A;
-  // room left after the worst-case displacement of this step (velocity may still grow by A*dt), minus the
-  // discrete-time stopping correction
-  const double step_pos = (std::max(v, 0.0) + A * dt) * dt, step_neg = (std::max(-v, 0.0) + A * dt) * dt;
-  const double room_pos = std::max(S - x - step_pos, 0.0), room_neg = std::max(S + x - step_neg, 0.0);
-  const double v_pos = std::max(std::sqrt(2.0 * Ab * room_pos) - 0.5 * Ab * dt, 0.0);
-  const double v_neg = std::max(std::sqrt(2.0 * Ab * room_neg) - 0.5 * Ab * dt, 0.0);
-  const double hi = std::min({A, (V - v) / dt, (v_pos - v) / dt});
-  const double lo = std::max({-A, (-V - v) / dt, (-v_neg - v) / dt});
-  double out;
-  if (lo > hi) out = (hi < 0.0) ? -A : A;      // infeasible: brake as hard as the acceleration limit allows
-  else out = clampd(a, lo, hi);
-  bool limited = std::abs(out - a) > 1e-9;
+  // tp = 4 tv is critically damped at the stop. Side effect: on a short-stroke axis the speed is held below
+  // stroke / tp even at the centre (generic hexapod, tv = 0.15 s: about 0.3 m/s).
+  const double tv = std::max(smooth, dt), tp = 4.0 * tv;
+  const double zone = Ab * tp * tp;
+  const auto ceiling = [&](double room) {
+    room = std::max(room, 0.0);
+    return std::min(V, room < zone ? room / tp : std::sqrt(2.0 * Ab * (room - 0.5 * zone)));
+  };
+  // room is judged one time constant ahead, which compensates the lag of the velocity control
+  const double v_pos = ceiling(S - x - std::max(v, 0.0) * tv), v_neg = ceiling(S + x - std::max(-v, 0.0) * tv);
+  const double hi = clampd((v_pos - v) / tv, -A, A), lo = clampd((-v_neg - v) / tv, -A, A);
+  const double out = clampd(a, lo, hi);
+  const bool guard_free = std::abs(out - a) <= 1e-9;
+  bool limited = !guard_free;
   v += out * dt;
   x += v * dt;
   if (std::abs(x) > S) { x = clampd(x, -S, S); v = 0.0; limited = true; }   // last-resort guard (should not trigger)
+  return limited;
+}
+
+bool ClassicalWashout::Tilt::step(double target, double max_rate, double max_acc, double dt) {
+  bool limited = false;
+  const double target_rate = (target - last_target) / dt;
+  last_target = target;
+  if (max_acc <= 0.0) {                       // speed limit only
+    const double next = rate_limit(x, target, max_rate, dt, &limited);
+    v = (next - x) / dt;
+    x = next;
+    return limited;
+  }
+  // wanted speed: follow the target's own speed, plus a correction that can still be braked off in time
+  const double d = target - x;
+  const double catch_up = std::copysign(std::min(std::abs(d) / 0.2, std::sqrt(max_acc * std::abs(d))), d);
+  double want = target_rate + catch_up;
+  if (std::abs(want) > max_rate) { want = std::copysign(max_rate, want); limited = true; }
+  double dv = want - v;
+  if (std::abs(dv) > max_acc * dt) { dv = std::copysign(max_acc * dt, dv); limited = true; }
+  v += dv;
+  x += v * dt;
   return limited;
 }
 
@@ -62,6 +88,8 @@ ClassicalWashout::ClassicalWashout(const WashoutConfig& c, const PlatformLimits&
   if (c.centring && c.wo_zeta <= 0) throw std::invalid_argument("centring needs a positive damping ratio");
   if (c.soft_scaling && !(c.soft_knee > 0)) throw std::invalid_argument("soft scaling needs a positive knee");
   if (!(c.limit_brake_fraction > 0 && c.limit_brake_fraction <= 0.9)) throw std::invalid_argument("brake fraction must be in (0, 0.9]");
+  if (!(c.limit_smooth_s > 0 && c.limit_smooth_s <= 0.5)) throw std::invalid_argument("limiter smoothing must be in (0, 0.5] s");
+  if (c.tilt_acc_max < 0) throw std::invalid_argument("tilt acceleration limit cannot be negative");
   if (c.washout_order < 2) throw std::invalid_argument("washout order must be at least 2, or the platform does not return to centre");
   const double fs = c.fs_hz;
   const int n = c.divider_order, w = c.washout_order;
@@ -85,7 +113,7 @@ ClassicalWashout::ClassicalWashout(const WashoutConfig& c, const PlatformLimits&
 }
 
 void ClassicalWashout::set_brake() {
-  for (auto* a : {&tri_[0], &tri_[1], &hex_[0], &hex_[1], &hex_[2], &yaw_c_[0], &yaw_c_[1]}) a->brake = cfg_.limit_brake_fraction;
+  for (auto* a : {&tri_[0], &tri_[1], &hex_[0], &hex_[1], &hex_[2], &yaw_c_[0], &yaw_c_[1]}) { a->brake = cfg_.limit_brake_fraction; a->smooth = cfg_.limit_smooth_s; }
 }
 
 void ClassicalWashout::reset() {
@@ -95,7 +123,8 @@ void ClassicalWashout::reset() {
   yaw_lp_.reset(); yaw_hp_.reset();
   tri_yaw_ = {};
   for (int i = 0; i < 2; ++i) { yaw_c_[i] = {}; yaw_in_prev_[i] = 0.0; }
-  tilt_roll_ = tilt_pitch_ = out_roll_ = out_pitch_ = 0.0;
+  tilt_[0] = tilt_[1] = {};
+  out_roll_ = out_pitch_ = 0.0;
   info_ = {};
   set_brake();
 }
@@ -160,8 +189,8 @@ CueCommand ClassicalWashout::step(const CueInput& in, double dt) {
     const double pitch_t = cfg_.tilt_soft_limit ? Lp * std::tanh(pitch_raw / Lp) : clampd(pitch_raw, -Lp, Lp);
     sat[6] = std::abs(roll_raw) > Lr;     // tilt demand beyond the angle limit is saturation (soft-compressed or clipped)
     sat[7] = std::abs(pitch_raw) > Lp;
-    tilt_roll_ = rate_limit(tilt_roll_, roll_t, cfg_.tilt_rate_max, dt, &rate_r);
-    tilt_pitch_ = rate_limit(tilt_pitch_, pitch_t, cfg_.tilt_rate_max, dt, &rate_p);
+    rate_r = tilt_[0].step(roll_t, cfg_.tilt_rate_max, cfg_.tilt_acc_max, dt);
+    rate_p = tilt_[1].step(pitch_t, cfg_.tilt_rate_max, cfg_.tilt_acc_max, dt);
     info_.tilt_rate_limited = {rate_r, rate_p};
   }
   // --- rotation: scaled rates -> washout -> integrate
@@ -175,7 +204,7 @@ CueCommand ClassicalWashout::step(const CueInput& in, double dt) {
       const AxisLimit big{1e9, lim_.hexapod[3 + i].vel, lim_.hexapod[3 + i].acc};   // angle limit applied to the total below
       hex_rot_[i].step(wr[i], big, dt);
     }
-    double roll = tilt_roll_ + hex_rot_[0].x, pitch = tilt_pitch_ + hex_rot_[1].x;
+    double roll = tilt_[0].x + hex_rot_[0].x, pitch = tilt_[1].x + hex_rot_[1].x;
     if (std::abs(roll) > ang_lim_r) { roll = clampd(roll, -ang_lim_r, ang_lim_r); sat[6] = true; }
     if (std::abs(pitch) > ang_lim_p) { pitch = clampd(pitch, -ang_lim_p, ang_lim_p); sat[7] = true; }
     // rate limit on the total command (platform angular velocity limit)
@@ -184,7 +213,7 @@ CueCommand ClassicalWashout::step(const CueInput& in, double dt) {
     out_pitch_ = rate_limit(out_pitch_, pitch, lim_.hexapod[4].vel, dt, &lp);
     sat[6] = sat[6] || lr; sat[7] = sat[7] || lp;
     out.hexapod[3] = out_roll_; out.hexapod[4] = out_pitch_;
-    info_.tilt_roll = tilt_roll_; info_.tilt_pitch = tilt_pitch_;
+    info_.tilt_roll = tilt_[0].x; info_.tilt_pitch = tilt_[1].x;
   }
   // yaw: tripod low, hexapod high; hexapod-only takes all. Default: washout -> divider -> integrate.
   // Centred: divider -> washout about the actual angle (equivalent while nothing clips).

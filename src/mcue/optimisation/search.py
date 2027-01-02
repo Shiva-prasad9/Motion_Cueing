@@ -69,7 +69,7 @@ class Objective:
             return INFEASIBLE
 
 
-def optimise(objective: Objective, search: dict, seeds: list[dict], workers: int = -1) -> dict:
+def optimise(objective: Objective, search: dict, seeds: list[dict], workers: int = -1, info: dict | None = None) -> dict:
     """Best profile dict found. `seeds` are known parameter sets put into the first generation, so the result is
     never worse than the best of them."""
     rng = np.random.default_rng(search["seed"])
@@ -80,4 +80,6 @@ def optimise(objective: Objective, search: dict, seeds: list[dict], workers: int
         population[i] = objective.encode(s)
     result = differential_evolution(objective, objective.bounds, init=population, maxiter=search["generations"],
                                     seed=search["seed"], workers=workers, updating="deferred", polish=False, tol=1e-6)
+    if info is not None:
+        info.update(cost=float(result.fun), generations=int(result.nit), converged=bool(result.success))
     return objective.settings(result.x)
