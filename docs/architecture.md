@@ -34,6 +34,13 @@ gain, and a braking-distance limiter.
   be compared.
 - **Peak ratio, time shift, correlation**: how much of the signal, how late (positive = late), how similar in shape.
 
+## Offline optimisation
+`src/mcue/optimisation/` scores a whole manoeuvre with one cost (error relative to no motion, plus travel,
+velocity and end-stop penalties) and searches the washout parameters globally. Weights (per manoeuvre if wanted)
+and parameter bounds are in `config/road/cost.yaml`; `python scripts/optimise.py` writes the sets to
+`config/road/optimised/` and the comparison to `docs/road/optimisation.md`. The parameters are constant during a
+run. The online counterpart, adaptive washout, is not built yet.
+
 ## Extending
 - **New manoeuvre:** add a builder in `sources/road/manoeuvres.py` (a list of phases) and its parameters in
   `config/road/manoeuvres.yaml`. The UI, the records and the tests pick it up.

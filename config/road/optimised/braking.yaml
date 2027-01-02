@@ -1,0 +1,36 @@
+# Optimised offline (braking), 2027-01-02, scripts/optimise.py, weights in config/road/cost.yaml
+target_scale: 0.5
+scale:
+  translational:
+  - 0.32026796990517853
+  - 0.21910361054764982
+  - 0.5
+  rotational:
+  - 1.0
+  - 1.0
+  - 0.5614396601523362
+soft_scaling:
+  enabled: false
+  knee_mps2: 1.85
+divider:
+  order: 1
+  complementary: true
+  f_low_hz: 0.4989897658078092
+  f_high_hz: 1.1479627059102087
+  f_heave_hz: 0.15
+washout:
+  order: 2
+  tripod_hz: 0.02798989790096811
+  hexapod_hz: 1.4929105311834159
+  rotational_hz: 0.02008306580980871
+  centring: true
+  zeta: 0.468043025746689
+yaw_divider_hz: 0.7343150990329843
+tilt:
+  gain:
+  - 0.4251078502506138
+  - 0.4501299081555338
+  soft_limit: true
+tilt_rate_max_dps: 3.0
+tripod_enabled: true
+limit_brake_fraction: 0.876587006011833

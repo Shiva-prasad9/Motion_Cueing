@@ -1,6 +1,6 @@
 """Local tuning UI for the classical washout.
 
-Usage: python scripts/tune_ui.py [--profile road|f1] [--port 8050] [--local]
+Usage: python scripts/tune_ui.py [--profile road|f1] [--port 8050] [--local] [--values file.yaml]
 then open http://127.0.0.1:8050. Serves on this machine only.
 
 road (default): the generated test manoeuvres. f1: reconstructed laps in data/motion/.
@@ -66,7 +66,7 @@ PARAMS = [
 
 
 class App:
-    def __init__(self, profile: str, local: bool):
+    def __init__(self, profile: str, local: bool, values: Path | None = None):
         self.profile, self.local = profile, local
         if profile == "road":
             self.scenarios = list(manoeuvres.MANOEUVRES)
@@ -87,6 +87,9 @@ class App:
         saved = self.save_path()
         self.base = load_profile(profile, saved) if saved.exists() else self.factory
         self.loaded_from = saved.name if saved.exists() else "washout.yaml"
+        if values:      # open a given parameter set, e.g. an optimised one; Save still writes the tuned file
+            self.base = load_profile(profile, values)
+            self.loaded_from = str(values.resolve().relative_to(ROOT / "config" / profile))
         th = self.pcfg["thresholds"]
         self.thr = np.array([th["translational_mps2"]] * 3 + [np.radians(th["rotational_dps"])] * 3)
         self.cache = {}
@@ -289,8 +292,9 @@ def main():
     ap.add_argument("--profile", choices=("road", "f1"), default="road")
     ap.add_argument("--port", type=int, default=8050)
     ap.add_argument("--local", action="store_true", help="use the private platform.local.yaml")
+    ap.add_argument("--values", type=Path, help="parameter file to start from, e.g. config/road/optimised/shared.yaml")
     a = ap.parse_args()
-    app = App(a.profile, a.local)
+    app = App(a.profile, a.local, a.values)
     print(f"Washout tuning UI: http://127.0.0.1:{a.port}  ({a.profile}, {app.platform_name}). Ctrl+C to stop.")
     ThreadingHTTPServer(("127.0.0.1", a.port), handler(app, a.port)).serve_forever()
 

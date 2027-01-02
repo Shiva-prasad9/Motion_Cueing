@@ -1,0 +1,36 @@
+# Optimised offline (chicane), 2027-01-02, scripts/optimise.py, weights in config/road/cost.yaml
+target_scale: 0.5
+scale:
+  translational:
+  - 0.5882539399849136
+  - 0.3461383147983186
+  - 0.5
+  rotational:
+  - 1.0
+  - 1.0
+  - 0.43798921840880584
+soft_scaling:
+  enabled: false
+  knee_mps2: 1.85
+divider:
+  order: 1
+  complementary: true
+  f_low_hz: 0.26067075942038426
+  f_high_hz: 0.5522478654056832
+  f_heave_hz: 0.15
+washout:
+  order: 2
+  tripod_hz: 0.02167723048150214
+  hexapod_hz: 1.4759564583294023
+  rotational_hz: 0.021917923449234884
+  centring: true
+  zeta: 0.7819663919895781
+yaw_divider_hz: 0.1016082849508678
+tilt:
+  gain:
+  - 0.5947536903942658
+  - 0.22637564886408823
+  soft_limit: true
+tilt_rate_max_dps: 3.0
+tripod_enabled: true
+limit_brake_fraction: 0.4358385402124395
