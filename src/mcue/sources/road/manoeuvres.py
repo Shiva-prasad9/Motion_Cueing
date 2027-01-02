@@ -1,4 +1,4 @@
-"""Road-car test manoeuvres as MotionInput records (ideal kinematics: flat road, no body roll or pitch).
+"""Road-car test manoeuvres as MotionInput records: ideal path kinematics on a flat road, plus body roll and pitch.
 
 Each builder returns phases: a list of (label, duration_s, curvature(tau), acceleration(tau)) with tau from 0.
 Positive curvature = left turn. Dimensions and speeds are in config/road/manoeuvres.yaml.
@@ -8,7 +8,7 @@ from __future__ import annotations
 import numpy as np
 import yaml
 
-from ...motion_input import MotionInput, from_kinematics
+from ...motion_input import G, MotionInput, from_kinematics
 from ...paths import CONFIG
 
 DT = 0.01
@@ -74,6 +74,34 @@ def braking(p, v):
 MANOEUVRES = {f.__name__: f for f in (single_lane_change, double_lane_change, slalom, u_turn, chicane, braking)}
 
 
+def _spring(target: np.ndarray, natural_hz: float, damping: float) -> np.ndarray:
+    """Second-order response of the sprung body to its steady-state angle."""
+    w = 2 * np.pi * natural_hz
+    angle, rate, out = 0.0, 0.0, np.empty_like(target)
+    for i, goal in enumerate(target):
+        rate += (w * w * (goal - angle) - 2 * damping * w * rate) * DT
+        angle += rate * DT
+        out[i] = angle
+    return out
+
+
+def add_body_motion(mi: MotionInput, body: dict) -> MotionInput:
+    """Add roll and pitch of the car body to a flat-road record (a_x, a_y = f_x, f_y on input).
+
+    Signs (body frame x forward, y left, z up): a left turn lifts the left side (positive roll); braking puts the
+    nose down (positive pitch). Gravity then shows up in the tilted body axes. Roll-centre offsets are ignored.
+    """
+    ax, ay = mi.f_x.copy(), mi.f_y.copy()
+    roll = _spring(np.radians(body["roll_deg_per_g"]) * ay / G, body["natural_hz"], body["damping"])
+    pitch = _spring(-np.radians(body["pitch_deg_per_g"]) * ax / G, body["natural_hz"], body["damping"])
+    mi.f_x = ax * np.cos(pitch) - G * np.sin(pitch)
+    mi.f_y = ay * np.cos(roll) + G * np.sin(roll)
+    mi.f_z = G * np.cos(roll) * np.cos(pitch) - ay * np.sin(roll) + ax * np.sin(pitch)
+    mi.p = np.gradient(roll, 1.0 / mi.rate_hz)
+    mi.q = np.gradient(pitch, 1.0 / mi.rate_hz)
+    return mi.validate()
+
+
 def load_parameters() -> dict:
     return yaml.safe_load((CONFIG / "road" / "manoeuvres.yaml").read_text())
 
@@ -97,5 +125,5 @@ def build(name: str, parameters: dict | None = None) -> MotionInput:
     t = np.arange(len(v)) * DT
     zero = np.zeros_like(t)
     meta = {"source": "road_manoeuvre", "version": "1", "name": name, "parameters": p, "segments": segments,
-            "limits": "ideal kinematics: flat road, no body roll or pitch"}
-    return from_kinematics(t, v, acc, kappa, zero, zero, meta=meta)
+            "body": cfg["body"], "limits": "ideal path kinematics, flat road, assumed body roll and pitch"}
+    return add_body_motion(from_kinematics(t, v, acc, kappa, zero, zero, meta=meta), cfg["body"])

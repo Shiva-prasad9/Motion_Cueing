@@ -14,7 +14,7 @@ knows whether the record came from a generated manoeuvre or from a racing lap.
 ## Layers
 | Layer | Where | Responsibility |
 |---|---|---|
-| Sources | `sources/road/manoeuvres.py`, `sources/f1/` | Produce `MotionInput` |
+| Sources | `sources/road/manoeuvres.py` (path kinematics, assumed body roll and pitch), `sources/f1/` | Produce `MotionInput` |
 | Algorithm | `cpp/include/mcue/cueing.hpp` (interface), `washout.hpp` | One `step()` per sample: input to platform pose |
 | Platform | `cpp/include/mcue/platform.hpp`, `config/platform.*.yaml` | Stroke, velocity, acceleration limits |
 | Profile | `config/<road or f1>/washout.yaml` | Gains, frequencies, switches, target scale |

@@ -31,3 +31,16 @@ def test_measures_find_gain_and_delay():
     c = compare(x, late, 100.0)
     assert c["peak_ratio"] == pytest.approx(0.5, rel=1e-3) and c["shift_s"] == pytest.approx(0.3, abs=0.011)
     assert compare(0 * t, late, 100.0)["corr"] is None
+
+
+def test_body_leans_out_of_the_corner_and_dives_under_braking():
+    roll = lambda mi: np.degrees(np.cumsum(mi.p) / mi.rate_hz)
+    u = manoeuvres.build("u_turn")                               # left turn: left side up = positive roll
+    mid = int(8 * u.rate_hz)
+    a_lat = u.v[mid] * u.r[mid]
+    assert roll(u)[mid] == pytest.approx(4.0 * a_lat / 9.80665, rel=0.03)
+    assert abs(roll(u)[-1]) < 0.01
+    b = manoeuvres.build("braking")                              # nose down = positive pitch
+    pitch = np.degrees(np.cumsum(b.q) / b.rate_hz)
+    assert pitch[int(6 * b.rate_hz)] == pytest.approx(1.5 * 4.0 / 9.80665, rel=0.03)
+    assert np.abs(b.p).max() < 1e-12

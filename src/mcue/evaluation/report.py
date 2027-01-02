@@ -59,7 +59,7 @@ def export(settings: dict, out_dir: Path | None = None, source: str = "config/ro
         mi = manoeuvres.build(name)
         out = run_washout(mi, washout_config_from_dict(settings), limits)
         data = detail(mi, out, settings, limit_array(limits), settings["target_scale"])
-        axes = [a for a in ("surge", "sway", "yaw") if data[a]["peak_ratio"] is not None]
+        axes = [a for a in ("surge", "sway", "roll", "pitch", "yaw") if data[a]["peak_ratio"] is not None]
         _figure(name, mi, axes, data, out_dir / "figures" / f"{name}.png")
         pmi = incongruence(mi, out, None, scale)["mean"]
         rest = incongruence(mi, None, None, scale)["mean"]
@@ -69,8 +69,8 @@ def export(settings: dict, out_dir: Path | None = None, source: str = "config/ro
                         f"{_fmt(d['corr'])} | {pmi:.2f} | {rest:.2f} | [figure](figures/{name}.png) |")
     text = ["# Road-car manoeuvre results (classical washout)", "",
             f"Written {date.today()} by `scripts/run_manoeuvres.py` with `{source}`, target scale {settings['target_scale']}, generic platform.",
-            "Manoeuvres are ideal kinematics (flat road, no body roll or pitch), so these results test the algorithm,",
-            "not what a driver would feel. PMI is a model prediction, not a human rating (see `docs/architecture.md`).", "",
+            "Manoeuvres are ideal path kinematics on a flat road with assumed body roll and pitch, so these results test",
+            "the algorithm, not what a driver would feel. PMI is a model prediction, not a human rating (see `docs/architecture.md`).", "",
             "Peak ratio: share of the target peak reproduced. Shift: positive = simulator late. Correlation: 1 = same shape.",
             "PMI is over the whole manoeuvre and all axes; compare it with the platform at rest.", "",
             "| Manoeuvre | Axis | Peak ratio | Shift (s) | Correlation | PMI | PMI at rest | Figure |",

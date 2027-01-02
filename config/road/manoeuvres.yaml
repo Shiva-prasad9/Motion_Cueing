@@ -1,5 +1,8 @@
 # Road-car test manoeuvres. All values are our own choice for testing the algorithms; they do not follow a test standard.
-# Flat road, no body roll or pitch. Lateral peaks are about 2.5-4 m/s^2, braking 4 m/s^2.
+# Flat road. Lateral peaks are about 2.5-4 m/s^2, braking 4 m/s^2.
+# Car body on its suspension: leans out of corners, noses down under braking. ASSUMED typical passenger-car values,
+# not measured on any vehicle. Steady angle per g of acceleration, reached through a damped spring.
+body: {roll_deg_per_g: 4.0, pitch_deg_per_g: 1.5, natural_hz: 1.5, damping: 0.5}
 lead_in_s: 3.0        # straight driving before the manoeuvre
 tail_s: 8.0           # straight driving after it, to see the washout settle
 single_lane_change: {speed_kmh: 70, offset_m: 3.5, duration_s: 3.0}

@@ -206,6 +206,7 @@ function drawDetail() {
   const num = (v, unit = "") => v === null ? "-" : v.toFixed(2) + unit;
   const cmp = (key, unit = "") => num(d[key], unit) + (old && old[key] !== null && d[key] !== null && Math.abs(old[key] - d[key]) >= 0.005 ? ` <span class="muted">(was ${num(old[key], unit)})</span>` : "");
   $("measures").innerHTML = `Peak ratio <b>${cmp("peak_ratio")}</b> &nbsp; Time shift <b>${cmp("shift_s", " s")}</b> <span class="muted">(+ = late)</span> &nbsp; Shape correlation <b>${cmp("corr")}</b>`;
+  if (d.peak_ratio === null) $("measures").innerHTML = `<span class="muted">The car has no signal on this axis in this record, so there is nothing to compare. Any simulator motion here is a false cue.</span>`;
   const tip = rows => i => `${r.t[i].toFixed(2)} s  ${r.segment_list[segAt(r.t[i])].label}\n` + rows.map(([n, y]) => `${n} ${f(y[i])}`).join("\n");
   const [lo, hi] = range([d.target, d.sim], 0.1);
   legend("legA", [["car × target scale (dashed)", "--ink2"], ["simulator", "--s1"], ...(old ? [["before / pinned (thin)", "--s2"]] : [])]);
@@ -374,7 +375,7 @@ function build() {
   const targets = () => { $("target").innerHTML = [...new Set([1, 0.7, 0.5, 0.3, 0.15, 0.1, 0.05, values.target_scale])].sort((a, b) => b - a).map(t => `<option>${t}</option>`).join(""); $("target").value = values.target_scale; };
   describe(); targets();
   $("limitsnote").textContent = "PMI is a model prediction in multiples of the perception threshold, not a human rating. " +
-    (M.profile === "road" ? "The manoeuvres are ideal kinematics (flat road, no body roll or pitch): they test the algorithm, not what a driver would feel. "
+    (M.profile === "road" ? "The manoeuvres are ideal path kinematics on a flat road with assumed body roll and pitch: they test the algorithm, not what a driver would feel. "
       : "The lap is reconstructed from OpenF1: no content above about 2 Hz, braking peaks about 0.8x, no banking. ") +
     "If PMI is not below \"no horizontal translation\", the platform travel is not helping.";
   $("sweepkey").innerHTML = M.params.filter(p => !p.toggle).map(p => `<option value="${p.key}">${p.label}</option>`).join("");
