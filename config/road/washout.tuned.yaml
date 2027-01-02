@@ -1,0 +1,37 @@
+# Hand-tuned classical washout (road), saved 2027-01-02 by scripts/tune_ui.py
+# platform.generic.yaml, tilt rate 3.0 deg/s, target scale 0.5
+target_scale: 0.5
+scale:
+  translational:
+  - 0.5
+  - 0.4
+  - 0.55
+  rotational:
+  - 1.0
+  - 1.0
+  - 1.0
+soft_scaling:
+  enabled: false
+  knee_mps2: 1.85
+divider:
+  order: 1
+  complementary: true
+  f_low_hz: 0.12
+  f_high_hz: 0.5
+  f_heave_hz: 0.08
+washout:
+  order: 2
+  tripod_hz: 0.1
+  hexapod_hz: 0.235
+  rotational_hz: 0.275
+  centring: true
+  zeta: 0.75
+yaw_divider_hz: 0.5
+tilt:
+  gain:
+  - 0.49
+  - 0.5
+  soft_limit: true
+tilt_rate_max_dps: 3.0
+tripod_enabled: true
+limit_brake_fraction: 0.9
