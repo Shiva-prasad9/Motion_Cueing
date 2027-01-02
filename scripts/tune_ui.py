@@ -4,7 +4,7 @@ Usage: python scripts/tune_ui.py [circuit] [--port 8050] [--local]
 then open http://127.0.0.1:8050. Serves on this machine only.
 
 --local uses config/platform.local.yaml (private). Values are then saved to the git-ignored
-config/washout.local.yaml; otherwise to config/washout.tuned.yaml. config/washout.yaml is never overwritten.
+config/washout.local.yaml; otherwise to config/f1/washout.tuned.yaml. config/f1/washout.yaml is never overwritten.
 """
 from __future__ import annotations
 
@@ -20,8 +20,8 @@ import yaml
 
 from mcue.cueing import limit_array, load_platform, run_washout, washout_config_from_dict
 from mcue.motion_input import MotionInput
-from mcue.perception import incongruence, load_perception_config
-from mcue.segments import segment_lap
+from mcue.evaluation.perception import incongruence, load_perception_config
+from mcue.evaluation.segments import segment_lap
 
 ROOT = Path(__file__).resolve().parents[1]
 PAGE = Path(__file__).with_suffix(".html")
@@ -69,7 +69,7 @@ class App:
         self.limits = limit_array(self.lim)
         self.pcfg = load_perception_config()
         # factory = washout.yaml with both stroke protections on (ladder step 3); base = the saved values if there are any
-        self.factory = yaml.safe_load((ROOT / "config" / "washout.yaml").read_text())
+        self.factory = yaml.safe_load((ROOT / "config" / "f1" / "washout.yaml").read_text())
         self.factory["washout"]["centring"] = True
         self.factory["soft_scaling"]["enabled"] = True
         saved = self.save_path()
@@ -178,7 +178,7 @@ class App:
         return dict(key=key, rows=rows)
 
     def save_path(self) -> Path:
-        return ROOT / "config" / ("washout.local.yaml" if self.local else "washout.tuned.yaml")
+        return ROOT / "config" / "f1" / ("washout.local.yaml" if self.local else "washout.tuned.yaml")
 
     def save(self, values: dict) -> dict:
         d, target = self.config_dict(values), self.target(values)

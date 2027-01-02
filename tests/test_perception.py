@@ -6,7 +6,7 @@ from scipy import signal
 from mcue import _core
 from mcue.cueing import load_platform, load_washout_config, run_washout
 from mcue.motion_input import G, MotionInput
-from mcue.perception import incongruence, load_perception_config, vestibular_params
+from mcue.evaluation.perception import incongruence, load_perception_config, vestibular_params
 
 
 def _oracle_tfs(p):

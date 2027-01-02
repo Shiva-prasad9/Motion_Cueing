@@ -1,0 +1,15 @@
+# Data-gate thresholds. Set after the first Interlagos trial (2025-12-30); adjustable, but record why in docs/f1/gate_report.md.
+# Errors are RMS error as % of the true peak, on the synthetic ground-truth lap.
+speed_integration_tol_pct: 1.0
+lateral_rms_pct: 15.0
+yaw_rms_pct: 15.0
+longitudinal_rms_pct: 10.0
+longitudinal_peak_recovery_min: 0.80   # reconstructed peak / true peak
+lateral_peak_ratio_range: [0.80, 1.25]
+lap_consistency_corr_min: 0.85         # lateral accel vs distance, two drivers' real laps
+plausible_peak_g: {lateral: 6.5, longitudinal: 6.0}
+# reconstruction settings used for the gate
+smoothing_lambda: 0.01
+position_noise_sigma_m: 0.7            # measured on real laps (rms residual 0.67-0.74 m)
+z_noise_sigma_m: 0.5
+seeds: 5

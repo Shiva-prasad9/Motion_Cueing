@@ -10,13 +10,13 @@ import yaml
 from .. import _core
 from ..motion_input import MotionInput
 
-ROOT = Path(__file__).resolve().parents[3]
+from ..paths import CONFIG, ROOT
 AXES = ("tri_x", "tri_y", "tri_yaw", "hex_x", "hex_y", "hex_z", "hex_roll", "hex_pitch", "hex_yaw")
 
 
 def load_platform(derate: float | None = None, path: Path | None = None) -> "_core.PlatformLimits":
     """Generic platform by default; the git-ignored config/platform.local.yaml overrides it if present."""
-    cfgdir = ROOT / "config"
+    cfgdir = CONFIG
     path = path or (cfgdir / "platform.local.yaml" if (cfgdir / "platform.local.yaml").exists() else cfgdir / "platform.generic.yaml")
     d = yaml.safe_load(path.read_text())
     rad = math.radians
@@ -35,7 +35,7 @@ def load_platform(derate: float | None = None, path: Path | None = None) -> "_co
 
 
 def load_washout_config(path: Path | None = None, **overrides) -> "_core.WashoutConfig":
-    d = yaml.safe_load((path or ROOT / "config" / "washout.yaml").read_text())
+    d = yaml.safe_load((path or CONFIG / "f1" / "washout.yaml").read_text())
     return washout_config_from_dict(d, **overrides)
 
 

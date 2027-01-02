@@ -1,6 +1,6 @@
 # private platform parameters - never commit
 config/platform.local.yaml
-config/*.local.*
+config/**/*.local.*
 # raw downloads
 data/cache/*
 !data/cache/.gitkeep
